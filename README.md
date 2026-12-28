@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/mutov-clause-eight-dark.svg">
-  <img src="assets/mutov-clause-eight.svg" alt="mutov, by Clause Eight" width="420">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Clause-Eight/mutov/main/assets/mutov-clause-eight-dark.svg">
+  <img src="https://raw.githubusercontent.com/Clause-Eight/mutov/main/assets/mutov-clause-eight.svg" alt="mutov, by Clause Eight" width="420">
 </picture>
 
 **mutov: coverage + mutation report.** It joins the two reports you already have and shows which lines your tests run but can change without a test failing.
@@ -34,11 +34,11 @@ src/shipping.js:2: Tests still pass with `total > 50` instead of `total >= 50` [
 To fix this one, add a test with the value 50.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-file-dark.png">
-  <img src="docs/images/report-file-light.png" alt="A file in the mutov report: 100% line coverage, 73.68% mutation score. Below two of its lines are five changes with which the tests still pass.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Clause-Eight/mutov/main/docs/images/report-file-dark.png">
+  <img src="https://raw.githubusercontent.com/Clause-Eight/mutov/main/docs/images/report-file-light.png" alt="A file in the mutov report: 100% line coverage, 73.68% mutation score. Below two of its lines are five changes with which the tests still pass.">
 </picture>
 
-One file of the open source project [itsdangerous](https://github.com/pallets/itsdangerous) in the report. Its line coverage is 100%, and five changes to it went unnoticed.
+One file of the open source project [itsdangerous](https://github.com/pallets/itsdangerous) (BSD-3-Clause) in the report. Its line coverage is 100%, and five changes to it went unnoticed.
 
 ## Do you need it?
 
@@ -49,7 +49,7 @@ Probably not, if:
 - you do not run mutation testing yet. Set up a tool for your language first (links below).
 - your project is only Java. [PIT's own HTML report](https://pitest.org) already shows line coverage and mutants on each line.
 
-Stryker's and Infection's own reports show mutants in more detail, but not the lines that ran and were never mutated. [The comparison](docs/comparison.md) covers other tools.
+Stryker's and Infection's own reports show mutants in more detail, but not the lines that ran and were never mutated. [The comparison](https://github.com/Clause-Eight/mutov/blob/main/docs/comparison.md) covers other tools.
 
 ## Install
 
@@ -63,7 +63,7 @@ pipx install mutov
 
 ## Your first report
 
-You need one coverage report and one mutation report. No mutation tool yet? Set one up for [JavaScript or TypeScript](docs/javascript.md), [PHP](docs/php.md), [Java](docs/java.md), [Python](docs/python.md) or [another language](docs/other-languages.md).
+You need one coverage report and one mutation report. No mutation tool yet? Set one up for [JavaScript or TypeScript](https://github.com/Clause-Eight/mutov/blob/main/docs/javascript.md), [PHP](https://github.com/Clause-Eight/mutov/blob/main/docs/php.md), [Java](https://github.com/Clause-Eight/mutov/blob/main/docs/java.md), [Python](https://github.com/Clause-Eight/mutov/blob/main/docs/python.md) or [another language](https://github.com/Clause-Eight/mutov/blob/main/docs/other-languages.md).
 
 Then, in your project folder:
 
@@ -107,7 +107,7 @@ A weak line has one of three cures:
 - **A stronger check.** A test uses such a value, but does not look at the result that changes.
 - **Nothing.** The change makes no difference to any result. This is called an equivalent mutant.
 
-mutov shows line coverage and mutation score side by side. It never mixes them into one number, because [that would hide which one is bad](docs/how-it-works.md#why-there-is-no-single-score).
+mutov shows line coverage and mutation score side by side. It never mixes them into one number, because [that would hide which one is bad](https://github.com/Clause-Eight/mutov/blob/main/docs/how-it-works.md#why-there-is-no-single-score).
 
 ## What it reads and writes
 
@@ -116,9 +116,9 @@ mutov shows line coverage and mutation score side by side. It never mixes them i
 | Coverage | LCOV, Cobertura, Clover, JaCoCo |
 | Mutation | StrykerJS, Stryker.NET, Infection, PIT, mutmut 3 |
 | For people | HTML, Markdown, plain text |
-| For tools | JSON, SARIF, GitHub annotations, GitLab Code Quality, SonarQube, [a task list for coding agents](docs/ai-agents.md) |
+| For tools | JSON, SARIF, GitHub annotations, GitLab Code Quality, SonarQube, [a task list for coding agents](https://github.com/Clause-Eight/mutov/blob/main/docs/ai-agents.md) |
 
-The [language guides](docs/README.md) name the versions we tested.
+The [language guides](https://github.com/Clause-Eight/mutov/blob/main/docs/README.md) name the versions we tested.
 
 ## In a pull request
 
@@ -147,13 +147,13 @@ jobs:
           diff-base: auto
 ```
 
-When the team trusts it, add `max-weak-lines: 0` to block new weak lines. See [CI](docs/ci.md) for GitLab, Bitbucket and thresholds.
+When the team trusts it, add `max-weak-lines: 0` to block new weak lines. See [CI](https://github.com/Clause-Eight/mutov/blob/main/docs/ci.md) for GitLab, Bitbucket and thresholds.
 
 ## Limits
 
 - mutov does not run tests or make mutants. If the reports are old or wrong, so is the result. It warns when it can tell.
 - Mutation testing is slow, because it runs your tests many times. Start with one folder, or with changed files.
-- Some surviving mutants change nothing that matters, such as a log message. [`--ignore`](docs/configuration.md#ignoring-noise) leaves them out and always prints how many.
+- Some surviving mutants change nothing that matters, such as a log message. [`--ignore`](https://github.com/Clause-Eight/mutov/blob/main/docs/configuration.md#ignoring-noise) leaves them out of the list, keeps them in the scores and always prints how many.
 - A verified line is not proven correct. It means the tests noticed the changes that your tool tried.
 - PIT does not report the changed code, so mutov shows PIT's description of the change.
 
@@ -161,6 +161,6 @@ When the team trusts it, add `max-weak-lines: 0` to block new weak lines. See [C
 
 ## More
 
-[Documentation](docs/README.md) · [Configuration](docs/configuration.md) · [Troubleshooting](docs/troubleshooting.md) · [Comparison with other tools](docs/comparison.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Documentation](https://github.com/Clause-Eight/mutov/blob/main/docs/README.md) · [Configuration](https://github.com/Clause-Eight/mutov/blob/main/docs/configuration.md) · [Troubleshooting](https://github.com/Clause-Eight/mutov/blob/main/docs/troubleshooting.md) · [Comparison with other tools](https://github.com/Clause-Eight/mutov/blob/main/docs/comparison.md) · [Contributing](https://github.com/Clause-Eight/mutov/blob/main/CONTRIBUTING.md) · [Security](https://github.com/Clause-Eight/mutov/blob/main/SECURITY.md)
 
 Apache-2.0. Made by [Clause Eight](https://clauseeight.eu).

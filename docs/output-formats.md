@@ -16,7 +16,9 @@ Choose with `--format`, separated by commas. The default is `html,json,md`. File
 
 The last seven hold findings: surviving mutants on lines that tests run. With `--diff-base`, every format covers only the changed lines.
 
-With `--no-source`, no format contains code from your project. Paths and line numbers stay.
+`github` and `text` print only findings to standard output. The summary with the scores then goes to standard error, so you can pipe the output.
+
+With `--no-source`, no format contains code from your project. Paths and line numbers stay. In JSON, `replacement` and `description` are `null`.
 
 ## HTML
 
@@ -41,6 +43,7 @@ The schema is [mutov.schema.json](mutov.schema.json) (JSON Schema 2020-12). A sh
 
 - Scores are numbers from 0 to 1, or `null` when there is nothing to count.
 - `hits` is how many times tests ran the line, as the coverage report says.
+- `ignored_mutants` is how many mutants `--ignore` left out. They are not in `mutants`, but still count in the scores.
 - Files and lines are sorted and there is no timestamp, so the same input always gives the same file.
 
 Count the weak lines with [jq](https://jqlang.org):

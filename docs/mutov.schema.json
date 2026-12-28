@@ -265,7 +265,7 @@
             "string",
             "null"
           ],
-          "description": "The changed code, if the report has it."
+          "description": "The changed code. Null if the report does not have it, or with --no-source."
         },
         "status": {
           "enum": [
@@ -284,7 +284,7 @@
             "string",
             "null"
           ],
-          "description": "The mutation tool's own text."
+          "description": "The mutation tool's own text. Null if there is none, or with --no-source."
         }
       }
     }

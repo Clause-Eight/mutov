@@ -44,6 +44,8 @@ PIT and mutmut use other names. mutov translates them:
 | | skipped | Ignored |
 | STARTED, NOT_STARTED | not checked | Pending |
 
+mutov also maps the older status names of Stryker.NET. Mutants with a status that it does not know are left out, and it warns.
+
 ## The three scores
 
 - **Line coverage** = lines that ran / lines that can run
@@ -73,7 +75,7 @@ A file in only one report stays in the result. "Not mutated" files have no mutat
 
 ## Mutants that have no line state
 
-Some mutants start on a line that the coverage tool does not count, often in a statement that spans several lines. They count in the mutation score but in no line state. mutov prints how many there are, and how many of them survived.
+Some mutants start on a line that the coverage tool does not count, often in a statement that spans several lines. They count in the mutation score but in no line state, and they are not findings. mutov prints how many there are, and how many of them survived.
 
 ## When the reports disagree
 
@@ -85,7 +87,7 @@ Repeat `--coverage` to add up unit and integration tests: hits on the same line 
 
 ## Changed lines only
 
-With `--diff-base origin/main`, mutov asks git which lines you added or changed since your branch left `main`. Uncommitted changes and new files count too. Scores, thresholds and findings then cover only those lines.
+With `--diff-base origin/main`, mutov asks git which lines you added or changed since your branch left `main`. Uncommitted changes and new files that git does not track yet count too, but not ignored files. Scores, thresholds and findings then cover only those lines.
 
 Deleting code can also weaken tests, but a deleted line has no line to show, so this mode does not see it.
 

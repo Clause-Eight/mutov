@@ -58,6 +58,7 @@ mutation = "mutants"
 
 A value equal to a threshold passes. If a score is `n/a` and has a threshold, the threshold fails and mutov says why. Otherwise a broken report would pass.
 
+<!-- Pending decision: percent thresholds when a branch changed no measured line. Also in ci.md (Block later) and troubleshooting.md (Changed lines). -->
 This also happens with `--diff-base` when the branch changed no measured line, for example only documentation. `--max-weak-lines` passes in that case, so it is the better threshold for [pull requests](ci.md#block-later).
 
 ## Ignoring noise

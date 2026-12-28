@@ -12,6 +12,7 @@ A red build on day one makes people turn a tool off. We suggest three steps:
 
 ### Block later
 
+<!-- Pending decision, see configuration.md (Exit codes). -->
 Prefer `max-weak-lines` for pull requests. A pull request that changes no measured line, such as a documentation change, has no scores. The three percent thresholds then fail, and `max-weak-lines` passes. A small change also makes percentages jump: one of two mutants is already 50%.
 
 An equivalent mutant can block a pull request, because no test can notice it. Agree what to do then: an [`ignore` pattern](configuration.md#ignoring-noise), or the mutation tool's own comment to skip a line.

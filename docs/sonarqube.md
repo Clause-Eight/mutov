@@ -18,7 +18,7 @@ mutov can write its findings as [external issues](https://docs.sonarsource.com/s
 
 3. Run the scanner as usual.
 
-Each surviving mutant on a covered line becomes one issue of the rule `surviving-mutant`, with the text "Tests still pass with ...".
+Each surviving mutant on a covered line becomes one maintainability issue of low severity, from the rule `surviving-mutant`, with the text "Tests still pass with ...".
 
 ## Good to know
 

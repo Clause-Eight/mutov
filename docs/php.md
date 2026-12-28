@@ -31,7 +31,9 @@ With that `logs` entry you can leave out `--logger-html`.
 
 ## Cobertura or Clover?
 
-Both work. Prefer Cobertura (`--coverage-cobertura`). PHPUnit's Clover report leaves out some lines, so its line coverage can differ from the number PHPUnit prints. mutov warns when it sees this.
+Both work. For Clover, use `--coverage-clover build/logs/clover.xml`.
+
+PHPUnit counts some lines that it does not list in these reports: in Clover, code that shares a line with a method declaration, and in Cobertura, code outside functions and classes. Line coverage can then differ a little from the number PHPUnit prints. mutov warns when it sees this.
 
 ## Make it faster
 

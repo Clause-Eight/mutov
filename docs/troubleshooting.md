@@ -27,6 +27,7 @@ Check the path, and that the tool is set to write this format. See [your languag
 | `This is an HTML page` | Use the LCOV, XML or JSON report of the same tool |
 | `This is a folder without mutmut 3 results` | Name the `mutants` folder, or the report file inside your folder |
 | `The mutation report is empty` | The mutation run failed. Look at its log |
+| `not a file of mutmut 3` | mutov does not read mutmut 2. Update mutmut and run it again |
 | `The XML is not valid`, `The mutation report is not valid JSON` | The file is probably cut off, because the run stopped early. Run it again |
 | `The XML declares entities` | No supported tool writes this. mutov refuses it because it can be an attack. Find out where the file came from |
 
@@ -76,6 +77,7 @@ This is normal, often in statements over several lines. They count in the scores
 
 CI often fetches only the last commit. Fetch everything: `fetch-depth: 0` in GitHub, `GIT_DEPTH: 0` in GitLab, `clone: depth: full` in Bitbucket.
 
+<!-- Pending decision, see configuration.md (Exit codes). -->
 **`Line coverage is n/a, as there are no lines to count`**
 
 The branch changed no measured line, and a percent threshold is set. For pull requests, use `max-weak-lines`. [Why](ci.md#block-later).
@@ -84,7 +86,7 @@ The branch changed no measured line, and a percent threshold is set. For pull re
 
 **The mutation score is not the one my tool prints.** Tools count differently. Compare with this [list of what counts](how-it-works.md#which-mutants-count).
 
-**Line coverage is not the one my tool prints.** Coverage tools round differently, and some print statement or branch coverage instead. mutov counts lines.
+**Line coverage is not the one my tool prints.** Some tools print statement coverage, or mix in branches. mutov counts lines. PHPUnit also [leaves some lines out](php.md#cobertura-or-clover) of its reports, and mutov warns about it.
 
 **100% coverage and many weak lines.** That is what mutov is for. Your tests run the code and still pass when it changes.
 

@@ -1,5 +1,7 @@
 # Contributing
 
+You may use AI tools. You are responsible for what you send: read it, run it, and test it with a real report.
+
 Bug reports with a small sample report are the most useful help. For a new feature, please open an issue before you write code.
 
 ## Set up
