@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "covmut"
+version = "0.1.0"
+description = "Merge code coverage and mutation results into one line-level report"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+covmut = "covmut.cli:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/covmut"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
