@@ -1,14 +1,14 @@
 # Troubleshooting
 
-Exit code 2 means that mutov could not make a report. The message says why. This page adds what to do.
+Exit code 2 means that mutov could not make a report. The message says why. This page adds what to do. `...` stands for a part that changes, such as a file name.
 
 ## It does not find my reports
 
-**`There is no coverage report in the usual places`** (or `mutation report`)
+**`There is no ... report in the usual places`**
 
 Run the other tool first. If its report is somewhere else, name it with `--coverage` or `--mutation`, and save that in [`mutov.toml`](configuration.md#settings-file).
 
-**`There is more than one coverage report. Choose one, or several`**
+**`There is more than one ... report. Choose one, or several`**
 
 The message lists what it found. Old reports of another tool are a common reason. Name the right one. If both belong together, such as unit and integration tests, give both: `--coverage a.info --coverage b.info`.
 
@@ -41,23 +41,57 @@ The message shows one path from each report. If the reports come from different 
 mutov --path-map /app=.
 ```
 
-**`matches several files in the ... report equally well`**
+**`... could be any of these files`**
 
-Two files could be the same one, such as `index.js` in two packages. mutov does not guess. Use `--path-map` to add the missing folder:
+The path exists in several places, such as `src/index.js` in two packages, and mutov does not guess. This often happens when CI collects all reports in one folder. Leave each report in the folder of its package:
+
+```sh
+mutov --coverage packages/api/coverage/lcov.info --mutation packages/api/reports/mutation/mutation.json
+```
+
+If the reports are only about one package, you can add the missing folder instead:
 
 ```sh
 mutov --path-map src=packages/api/src
 ```
 
-**`Files: 3 matched, 40 only in coverage`**
+**`... matches several files in the ... equally well`**
 
-This is no error. Those 40 files were not mutated. Check the `mutate` or source setting of your mutation tool if you expected them.
+The same problem, for files that are not below `--root`. Set `--root` to your project folder, or use `--path-map`.
+
+**`Files: ... matched, ... only in coverage`**
+
+This is no error. The files that are only in coverage were not mutated. Check the `mutate` or source setting of your mutation tool if you expected them.
 
 ## Warnings
 
 **`The mutation report is stale`**
 
 You changed files after the mutation run, so lines can be wrong. Run it again.
+
+**`None of the files in the reports exists below --root`**
+
+mutov could compare only names, and two files with the same name can be different ones. Run it in your project folder, or set `--root`.
+
+**`... files are in several reports but not below --root`**
+
+The same, for some of the files. If they are generated or deleted files, you can ignore this.
+
+**`mutov assumes that ... paths mean the same file`**
+
+A path could be one of several files, which the message lists. The scores are right if both reports are about the same package, but the paths in the report are incomplete. Use `--path-map` to add the folder.
+
+**`mutov took the file of --root`**, **`mutov took the files of --root`** or **`so mutov used that folder`**
+
+Paths fit in more than one folder, and mutov chose one. Check that it is the right one. If not, leave the report in the folder of its package or use `--path-map`.
+
+**`paths of the Cobertura report are in more than one of its source folders`**
+
+The report lists several source folders and does not say which one a path belongs to. Write one report per source folder.
+
+**`The mutation reports have different source code for ... files`**
+
+The reports are from different commits, or two different files have the same name. Make all reports from the same commit. For packages, see the section above.
 
 **`The reports disagree`**
 
@@ -73,12 +107,20 @@ This is normal, often in statements over several lines. They count in the scores
 
 ## Changed lines
 
-**`git does not know 'origin/main'`** or **`git finds no common commit`**
+**`git does not know ...`** or **`git finds no common commit`**
 
 CI often fetches only the last commit. Fetch everything: `fetch-depth: 0` in GitHub, `GIT_DEPTH: 0` in GitLab, `clone: depth: full` in Bitbucket.
 
+**`git does not track ... files of the reports below --root`**
+
+git cannot show what changed in these files, so they are not in the results. Ignored files are often generated code, and need nothing. For a submodule, run mutov inside it with its own reports. If all files are missing, it is an error: set `--root` to your project folder.
+
+**`Not in these results: ... missed changes`**
+
+These start on an unchanged line and reach into a changed one, for example a condition over several lines. Run mutov without `--diff-base` to see them.
+
 <!-- Pending decision, see configuration.md (Exit codes). -->
-**`Line coverage is n/a, as there are no lines to count`**
+**`... is n/a, as there are no ... to count`**
 
 The branch changed no measured line, and a percent threshold is set. For pull requests, use `max-weak-lines`. [Why](ci.md#block-later).
 

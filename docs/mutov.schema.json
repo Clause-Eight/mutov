@@ -4,12 +4,47 @@
   "description": "The JSON report of mutov 1. New fields can appear in any 1.x release.",
   "type": "object",
   "required": [
+    "diff",
     "totals",
     "matching",
     "warnings",
     "files"
   ],
   "properties": {
+    "diff": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Null without --diff-base. Otherwise totals and files cover only the changed lines.",
+      "required": [
+        "base",
+        "changed_files",
+        "changed_files_in_reports",
+        "missed_changes_starting_on_unchanged_lines"
+      ],
+      "properties": {
+        "base": {
+          "type": "string",
+          "description": "The value of --diff-base."
+        },
+        "changed_files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Files with added or modified lines."
+        },
+        "changed_files_in_reports": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those of them that are in the reports. Only these are in files."
+        },
+        "missed_changes_starting_on_unchanged_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Surviving mutants that reach into a changed line but start on an unchanged one. They are not in totals or files."
+        }
+      }
+    },
     "totals": {
       "$ref": "#/$defs/metrics"
     },

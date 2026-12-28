@@ -32,6 +32,7 @@ The schema is [mutov.schema.json](mutov.schema.json) (JSON Schema 2020-12). A sh
 
 ```json
 {
+  "diff": null,
   "totals": {
     "line_coverage": 1.0,
     "mutation_score": 0.8,
@@ -43,6 +44,18 @@ The schema is [mutov.schema.json](mutov.schema.json) (JSON Schema 2020-12). A sh
 
 - Scores are numbers from 0 to 1, or `null` when there is nothing to count.
 - `hits` is how many times tests ran the line, as the coverage report says.
+- `diff` is `null` for a normal run. With `--diff-base` it says what the numbers cover:
+
+  ```json
+  {
+    "base": "main",
+    "changed_files": 3,
+    "changed_files_in_reports": 1,
+    "missed_changes_starting_on_unchanged_lines": 0
+  }
+  ```
+
+  The last one counts surviving mutants that reach into a changed line but start on an unchanged one. They are not in the totals, the thresholds or the findings.
 - `ignored_mutants` is how many mutants `--ignore` left out. They are not in `mutants`, but still count in the scores.
 - Files and lines are sorted and there is no timestamp, so the same input always gives the same file.
 

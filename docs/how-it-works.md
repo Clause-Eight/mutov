@@ -60,16 +60,26 @@ Take two projects. One has 90% coverage and a 50% mutation score: its tests run 
 
 ## Matching files
 
-Two tools often name the same file differently: `/app/src/a.js` in one report and `src/a.js` in the other. A wrong match would give a believable but wrong report, so mutov follows fixed rules and does not guess:
+Two tools often name the same file differently: `/app/src/a.js` in one report and `src/a.js` in the other. A wrong match would give a believable but wrong report, so mutov looks for the real files below `--root`:
 
-1. Turn `\` into `/`, apply `--path-map`, and take away the `--root` folder.
-2. Match equal paths.
-3. Look for the files below `--root`, to add a missing source folder (`src/main/java`) or remove another machine's folder (`/app`).
-4. Otherwise, match if one path is the whole end of the other, longest match first.
-5. If two files fit equally well, stop with an error and list them.
-6. If no file matches at all, stop with an error.
+1. Apply `--path-map`, and take away the `--root` folder.
+2. Find the folder where the paths of a report start. The folder of the report itself and those above it come first. The folder that explains the most paths decides for the whole report. This adds a missing `src/main/java` or package folder, and removes another machine's `/app`.
+3. Match equal paths. Otherwise, match if one path is the whole end of the other, longest match first.
 
-It always prints how many files matched.
+Two files that both exist are never joined, even if their names look alike. If a path could mean several files, mutov stops with an error. It only warns if there is one report of each kind and both use the same path. If no file matches at all, it stops.
+
+It always prints how many files matched. If the files are not below `--root`, mutov can only compare names, and warns.
+
+### Several packages in one repository
+
+Leave each report in the folder of its package, and name them all. This works without `--path-map`, even if both packages have a `src/index.js`:
+
+```sh
+mutov --coverage packages/api/coverage/lcov.info \
+      --coverage packages/web/coverage/lcov.info \
+      --mutation packages/api/reports/mutation/mutation.json \
+      --mutation packages/web/reports/mutation/mutation.json
+```
 
 A file in only one report stays in the result. "Not mutated" files have no mutation score, and files with "no coverage data" have no line coverage.
 
@@ -88,6 +98,10 @@ Repeat `--coverage` to add up unit and integration tests: hits on the same line 
 ## Changed lines only
 
 With `--diff-base origin/main`, mutov asks git which lines you added or changed since your branch left `main`. Uncommitted changes and new files that git does not track yet count too, but not ignored files. Scores, thresholds and findings then cover only those lines.
+
+A mutant belongs to the line where it starts. If it starts on an unchanged line and reaches into a changed one, it is not in the results, but mutov prints how many such missed changes there are.
+
+git cannot show changes in files that are ignored or in a submodule. mutov warns if the reports have such files.
 
 Deleting code can also weaken tests, but a deleted line has no line to show, so this mode does not see it.
 

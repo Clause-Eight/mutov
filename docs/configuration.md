@@ -75,7 +75,7 @@ Surviving mutants that start on a matching line leave the findings and the weak 
 Undetected mutants left out by --ignore: 1
 ```
 
-The pattern can match anywhere in the line. In TOML, use single quotes so that `\` stays as it is.
+The pattern can match anywhere in the line. In TOML, use single quotes so that `\` stays as it is. Keep patterns simple: as with any regular expression, one with nested repeats, such as `(a+)+$`, can take almost forever.
 
 ## Path mapping
 
@@ -86,6 +86,8 @@ mutov --path-map /builds/shop=. --path-map /app=packages/api
 ```
 
 `FROM` matches whole folder names: `/app` does not match `/application`.
+
+A mapping applies to all reports. If two packages both have paths such as `src/index.js`, one mapping cannot tell them apart. [Leave each report in its package](how-it-works.md#several-packages-in-one-repository) instead.
 
 ## Usual places
 
