@@ -116,13 +116,14 @@ def test_modules_of_a_java_project(go):
 
 @pytest.mark.parametrize("extra", [{}, {"src/index.js": "root\n"}])
 def test_one_package_with_an_unclear_path(go, extra):
-    """Without the file in the root, mutov cannot place it. With it, mutov takes that one."""
     pair = "--coverage in/a/c.info --mutation in/a/m.json"
     code, _, printed = go(pair, SOURCES | collected() | extra)
     assert code == 0 and "warning" in printed and "None of the files" not in printed
     assert "do not exist" not in printed
-    _, states, printed = go(f"{pair} {options(printed, ONE_ROOT)}")
-    assert states == {"src/index.js": ["weak"]} and "could" not in printed and "wrong" not in printed
+    _, states, clean = go(f"{pair} {options(printed, ONE_ROOT)}")
+    assert states == {"src/index.js": ["weak"]} and "could" not in clean and "wrong" not in clean
+    _, states, clean = go(f"{pair} {options(printed, MAP)}")
+    assert list(states.values()) == [["weak"]] and "could" not in clean
     _, states, printed = go(both("packages/a", "packages/a"), collected("packages/a"))
     assert list(states) == ["packages/a/src/index.js"] and "could" not in printed
 
@@ -134,24 +135,25 @@ def test_a_path_that_fits_another_file(go):
         "m.json": stryker({"x.js": [], "lib/y.js": [(1, "Survived")]}),
     }
     pair = "--coverage c.info --mutation m.json"
-    code, _, printed = go(pair, files)
-    assert code == 2
+    code, states, printed = go(pair, files)
+    assert code == 0 and states["lib/y.js"] == []
+    assert go(f"{pair} --min-coverage 1")[0] == 2
     _, states, _ = go(f"{pair} {options(printed, MAP)}")
     assert states == {"lib/y.js": ["weak"], "x.js": ["unjudged"]}
-    code, states, _ = go(pair, {"c.info": lcov({"x.js": {1: 1}})})  # The tool ran again.
+    code, states, _ = go(f"{pair} --min-coverage 1", {"c.info": lcov({"x.js": {1: 1}})})  # It ran again.
     assert code == 0
 
 
-def test_a_folder_that_has_all_files_was_the_wrong_one(go):
+def test_a_folder_that_has_all_files_and_the_root_that_lacks_some(go):
     files = {
         "src/index.js": "root\n", "a/src/index.js": "a\n", "a/src/only.js": "a\n",
         "c.info": lcov({"src/index.js": {1: 1}, "src/only.js": {1: 1}}), "m.json": M_A,
     }
     pair = "--coverage c.info --mutation m.json"
     _, _, printed = go(pair, files)
-    assert "so mutov used that folder" in printed and "run its tool again" in printed
-    _, states, printed = go(pair, {"c.info": C_A})
-    assert states == {"src/index.js": ["weak"]} and "wrong" not in printed
+    assert "could be one of several files" in printed
+    _, states, _ = go(f"{pair} {options(printed, ONE_ROOT)}")
+    assert states == {"src/index.js": ["weak"], "src/only.js": ["unjudged"]}
 
 
 def test_nothing_matches(go):
@@ -172,7 +174,7 @@ def test_nothing_matches_and_nothing_could(go):
     assert code == 2 and "--path-map" not in printed and "different projects" in printed
     files = {"c.info": C_A, "m.json": stryker({"index.js": []}), "index.js": "", "src/index.js": ""}
     code, _, printed = go("--coverage c.info --mutation m.json", files)
-    assert code == 2 and "--path-map" not in printed
+    assert code == 2 and "--path-map" not in printed.partition("mutov: ")[2]
 
 
 def test_a_file_that_was_found_is_not_the_one_to_map(go):
@@ -224,7 +226,8 @@ def test_cobertura_with_several_source_folders(go):
 
     files = {"one/a.py": "1\n", "two/a.py": "2\n", "m.json": stryker({"one/a.py": [(1, "Survived")]})}
     code, _, printed = go("--coverage c.xml --mutation m.json", files | {"c.xml": report("one", "two")})
-    assert code == 2 and "one report per source folder" in printed and "--root" not in printed
+    assert code == 0 and "one report per source folder" in printed and "--root" not in printed
+    assert go("--coverage c.xml --mutation m.json --min-coverage 1")[0] == 2
     code, states, _ = go(
         "--coverage 1.xml --coverage 2.xml --mutation m.json",
         {"1.xml": report("one"), "2.xml": report("two")},
@@ -363,6 +366,7 @@ def test_reports_that_are_only_about_files_unknown_to_git(go, remote, tmp_path):
     git("commit -qm 1", tmp_path / "other")
     code, _, printed = go(f"{pair} --diff-base main", REPORTS)
     assert code == 2 and "Set --root" in printed
+    shutil.rmtree("copy/gen")
     assert go(f"{PAIR} {base}")[1] == {"a.js": ["weak"]}
 
 

@@ -124,6 +124,8 @@ class Mutant:
 class FileMutation:
     mutants: list[Mutant] = field(default_factory=list)
     source: str | None = None
+    fits: list[Callable[[str], bool]] = field(default_factory=list)
+    """For each report with evidence: whether it can have been made from a given source."""
 
 
 @dataclass
@@ -132,11 +134,16 @@ class CoverageReport:
     warnings: list[str] = field(default_factory=list)
     folders: list[str] = field(default_factory=list)
     """Where the report says that relative paths start. Cobertura has these."""
+    modules: dict[str, tuple[str, str]] = field(default_factory=dict)
+    """For paths that start with the package of a Java class: each with its form without anything
+    before it, and the module that the report names, or nothing."""
 
 
 @dataclass
 class MutationReport:
     files: dict[str, FileMutation] = field(default_factory=dict)
+    modules: dict[str, tuple[str, str]] = field(default_factory=dict)
+    """As in CoverageReport."""
     warnings: list[str] = field(default_factory=list)
     folder: str | None = None
     """Where the report says that relative paths start."""

@@ -58,7 +58,17 @@ mutov --root packages/api --out-dir packages/api/mutov-report \
       --coverage reports/api/lcov.info --mutation reports/api/mutation.json
 ```
 
+With one report of each kind, you can also say which file a path means:
+
+```sh
+mutov --path-map shop/Cart.java=api/src/main/java/shop/Cart.java
+```
+
 `--path-map` cannot tell packages apart, because it applies to all reports.
+
+**`The thresholds need to know which file ... in the reports is`**
+
+The same problem with a threshold set, so mutov stops with exit code 2. It often comes from Java, where reports name only the package: a second module with its own `shop/Cart.java` is enough. Copy the `--path-map` from the message and check that it names the right file. With `--diff-base`, this happens only if one of the possible files changed.
 
 If the message lists only one file, the path fits no file where the report starts, but it fits that one. If it is the right file, use the `--path-map` in the message. If not, the file is gone, so run both tools again.
 
@@ -72,9 +82,17 @@ This is no error. The files that are only in coverage were not mutated. Check th
 
 ## Warnings
 
-**`The mutation report is stale`**
+**`The reports are out of date`**
 
-You changed files after the mutation run, so lines can be wrong. Run it again.
+The named files changed after the reports were made, so the results can be wrong. Run your tests and the mutation tool again.
+
+With a threshold set, this fails with exit code 1. With `--diff-base`, only files that the branch changed count. For the others it stays a warning.
+
+No warning does not mean that the reports are new. With PIT and coverage reports, mutov often [cannot tell](how-it-works.md#old-reports).
+
+**`The settings in ... were not used`**
+
+mutov reads settings only from the folder in `--root`, which is the working folder if you leave it out. So the thresholds in a file further up do not apply. Give them as options, or put a `mutov.toml` in the folder of the package.
 
 **`None of the files in the reports exists below --root`**
 
@@ -84,23 +102,19 @@ mutov could compare only names, and two files with the same name can be differen
 
 The same, for some of the files. If they are generated or deleted files, you can ignore this.
 
-**`mutov assumes that ... paths mean the same file`**
+**`could be one of several files`**
 
-A path could be one of several files, which the message lists. The scores are right if both reports are about the same package, but the paths in the result are incomplete. Leave both reports in the folder of the package, or use the `--root` in the message.
+mutov does not know which file these paths mean, so it shows the results of the two reports apart. With a threshold set, this can be an error. See [above](#the-files-do-not-match) for the fixes.
 
-**`mutov took the file of --root`** or **`mutov took the files of --root`**
+**`mutov took the files of --root`**
 
-Paths fit in more than one folder, and mutov chose one. Check that it is the right one. If not, leave the reports in the folder of their package, or run mutov once per package.
-
-**`so mutov used that folder`**
-
-Only that folder has all files of the report. If it is the wrong one, the report lists files that are gone. Run its tool again.
+All paths of a report fit in the root and in another folder too. mutov took the root. If that is wrong, leave the reports in the folder of their package, or run mutov once per package.
 
 **`paths of the Cobertura report are in more than one of its source folders`**
 
 The report lists several source folders and does not say which one a path belongs to. Write one report per source folder.
 
-**`The mutation reports have different source code for ... files`**
+**`The mutation reports have different source code for ...`**
 
 The reports are from different commits, or two different files have the same name. Make all reports from the same commit. For packages, run mutov once per package.
 
@@ -112,13 +126,9 @@ A mutant was killed on a line that coverage says never ran, or the reverse. Make
 
 The mutation run stopped before the end, or you ran only a part of the mutants. The scores cover only what finished.
 
-**`The limit for weak lines does not count everything`**
+**`Lines without coverage data: ... with missed changes`**
 
-Some changes survived on lines that the coverage report does not list. They are in the findings, but not in the number of weak lines. [More](how-it-works.md#lines-without-coverage-data).
-
-**`Mutants on lines that are not coverable`**
-
-This is normal, often in statements over several lines. They count in the scores, but not as weak lines. [More](how-it-works.md#lines-without-coverage-data).
+This is normal, often in statements over several lines. These lines count for `--max-weak-lines`. [More](how-it-works.md#lines-without-coverage-data).
 
 ## Changed lines
 
@@ -126,21 +136,31 @@ This is normal, often in statements over several lines. They count in the scores
 
 CI often fetches only the last commit. On your own machine, run the command in the message. In CI, fetch everything: `fetch-depth: 0` in GitHub, `GIT_DEPTH: 0` in GitLab, `clone: depth: full` in Bitbucket.
 
-**`git does not track ... files of the reports below --root`**
+**`git does not track ... of the reports below --root`**
 
 git cannot show what changed in these files, so they are not in the results. Ignored files are often generated code, and need nothing. For a submodule, set `--root` to its folder and use its own reports. If git tracks none of the files, it is an error. The message says what to do.
 
-**`Not in these results: ... missed changes`**
+**`missed changes that reach into changed lines but start on an unchanged line`**
 
 These start on an unchanged line and reach into a changed one, for example a condition over several lines. Run mutov without `--diff-base` to see them.
 
 **`No changed line is in the reports, so the thresholds were not applied.`**
 
-The branch changed nothing that the reports measure, for example only documentation. Nothing to do.
+The branch changed no file that is in the reports, for example only documentation. Nothing to do.
+
+**`Files in the reports changed, but not on a measured line`**
+
+This is normal for comments and declarations. If you changed other code, the reports are old. Run your tests and the mutation tool again.
+
+**`No mutant in the mutation report ... has a result that counts`**
+
+A threshold is set, but the mutants ended with an error, for example because the tests could not start. Look at the log of the mutation tool. If all mutants are `Ignored`, check its ignore settings. With `--diff-base` that is only a warning, but a limit for a mutation score can still fail as `n/a`.
 
 **`The coverage report ... has no measured lines`** or **`The mutation report ... has no mutants`**
 
 A threshold is set, and the report is empty. Usually the tests failed, or the tool does not know your source folder. Look at the log of that step.
+
+If you mutate only changed files, the report is also empty when none of them has code. That passes only for [documentation and images](configuration.md#when-only-documentation-changed). For other files, such as `ci.yml`, leave out mutov in that CI run.
 
 **`... changed files look like source code but are in neither report`**
 

@@ -61,7 +61,7 @@ rect.high{fill:var(--high-bar)}rect.medium{fill:var(--medium-bar)}rect.low{fill:
 .warn{margin:0 0 16px;padding:8px 16px;background:var(--medium)}.warn ul{margin:0;padding-left:18px}
 .mark{width:auto;height:15px;margin:6px 0;color:var(--brand)}
 footer{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;border-top:1px solid var(--line);margin-top:32px;padding-top:14px}footer span{display:inline-block;padding:0 10px;margin:0 4px 4px 0}
-.view{display:none}.view:target,.view:has(:target){display:block}body:has(.view:target,.view :target) main{display:none}
+.view{display:none}.view:target,.view:has(:target){display:block}body:has(.view:target,.view :target) .start{display:none}
 h2{font-size:18px;margin:24px 0 4px}.note{margin:0 0 14px;font-size:14px}.note input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:4px;padding:3px 8px;margin:0 8px 0 4px;width:16em;max-width:100%}
 .tools{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;position:sticky;top:0;z-index:1;margin:8px 0;padding:6px 0;font-size:14px;background:var(--bg)}
 .tools output{margin-left:auto;color:var(--soft)}
@@ -77,7 +77,7 @@ h2{font-size:18px;margin:24px 0 4px}.note{margin:0 0 14px;font-size:14px}.note i
 tr.v{background:var(--high)}tr.w{background:var(--medium)}tr.u{background:var(--low)}tr.n{background:var(--none)}
 .v svg{color:var(--high-icon)}.w svg{color:var(--medium-icon)}.u svg{color:var(--low-icon)}.n svg{color:var(--none-icon)}
 .found td{vertical-align:top}.found td:first-child{width:28%;overflow-wrap:anywhere}.found .mutant{background:none}
-summary{list-style:none;cursor:pointer;display:flex;gap:16px;justify-content:space-between}summary::-webkit-details-marker{display:none}
+summary{list-style:none;cursor:pointer;min-height:24px;display:flex;gap:16px;justify-content:space-between}summary::-webkit-details-marker{display:none}
 summary b{font:12px/1.9 "Helvetica Neue",Arial,sans-serif;white-space:nowrap;color:var(--soft)}summary b::before{content:"\\25B8  ";content:"\\25B8  " / ""}[open]>summary b::before{content:"\\25BE  ";content:"\\25BE  " / ""}
 .mutant{display:flex;gap:10px;align-items:baseline;margin:0 0 4px;padding:3px 10px;background:var(--bg);border-left:3px solid var(--medium-bar)}
 .mutant.caught{border-color:var(--high-bar)}.mutant.unrun{border-color:var(--none-bar)}.mutant span,.mutant small{font:13px/1.5 "Helvetica Neue",Arial,sans-serif;white-space:nowrap}
@@ -285,13 +285,13 @@ def render(
             f'<link rel="icon" href="{ICON_LINK}">'
             f"<title>Coverage and mutation results</title><style>{CSS}</style></head><body>",
             _icon_shapes(),
-            "<main>",
+            '<main><div class="start">',
             _crumbs([], folders[0].name, "/"),
             scope,
             _unmeasured(result),
             _warnings(result.warnings),
             _folder_table(folders[0], numbered),
-            '</main><section class="view" id="all">',
+            '</div><section class="view" id="all">',
             _crumbs([folders[0]], "All files"),
             scope,
             _filter() if len(in_order) > 1 else "",
@@ -310,6 +310,7 @@ def render(
                 )
                 for file in result.files
             ),
+            "</main>",
             _legend(),
             f"<script>{SCRIPT}</script></body></html>\n",
         ]
@@ -463,7 +464,7 @@ def _missed_view(
         + (table(weak) if weak else "")
         + (
             f'<h2 id="no-data">No coverage data for these lines</h2><p class="note">'
-            f"{_tally(unmeasured)}. They are not weak lines.</p>{table(unmeasured)}"
+            f"{_tally(unmeasured)}.</p>{table(unmeasured)}"
             if unmeasured else ""
         )
         + "</section>\n"
@@ -517,13 +518,14 @@ def _table(total: Counts, rows: list[str], sorted_by: str = "") -> str:
     groups = (("Name", 1, 0), ("Lines", 3, 2), ("Mutations", 3, 5),
               ("Mutations in covered code", 3, 8), ("Weak lines", 2, 11),
               ("Unjudged", 1, 12))
-    heads = "".join(
+    # A table with only a total has no names to head, and an empty header would be read out.
+    heads = "" if rows else "<td></td>"
+    heads += "".join(
         f'<th scope="col" colspan="{span}"'
         + (f' data-column="{column}"' if rows else "")
         + f'{" aria-sort=descending" if name == sorted_by else ""}>'
-        + (name if rows or column else "")
-        + "</th>"
-        for name, span, column in groups
+        + f"{name}</th>"
+        for name, span, column in (groups if rows else groups[1:])
     )
     return (
         f'<div class="scroll"><table class="files"><thead><tr>{heads}</tr>'

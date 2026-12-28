@@ -6,6 +6,7 @@ import re
 import secrets
 import sys
 import traceback
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from functools import cache, partial
@@ -13,16 +14,27 @@ from pathlib import Path, PurePosixPath
 from typing import TextIO
 
 from mutov import gate, options, outputs, places
-from mutov.diff import changed_lines, hidden_changes, names_in_git, names_of_changed
+from mutov.diff import (
+    added_files, changed_lines, folder_in_git, hidden_changes, names_in_git, names_of_changed,
+)
+from mutov.evidence import can_have_lines, normal
 from mutov.findings import findings
 from mutov.inputs import NO_MUTANTS, Reader
 from mutov.merge import Result, merge, names
-from mutov.model import FileMutation, FileStatus, InputError, Mutant, Status
-from mutov.paths import Matches, read_inside
+from mutov.model import FileCoverage, FileMutation, FileStatus, InputError, Mutant, Status
+from mutov.paths import Matches, on_disk, read_inside
 from mutov.render import percent
 from mutov.safe import safe_line, safe_lines
+from mutov.words import count
 
 Say = Callable[[str], None]
+SHOWN = 3
+HARMLESS = frozenset(".md .markdown .rst .adoc .png .jpg .jpeg .gif .svg .webp .ico .pdf".split())
+DOCUMENTS = frozenset("README LICENSE LICENCE COPYING NOTICE AUTHORS CONTRIBUTORS CHANGELOG".split())
+SOURCE = frozenset(
+    ".js .mjs .cjs .jsx .ts .tsx .mts .cts .vue .svelte .php .py .java .kt .scala .groovy .cs".split()
+)
+RUN_AGAIN = "Run your tests and the mutation tool again."
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -56,7 +68,12 @@ def _run(chosen: options.Options) -> int:
     if chosen.config_file:
         say(f"Settings: {chosen.config_file}")
 
-    reader = Reader(root, chosen.path_map)
+    base = chosen.diff_base
+    lines = changed_lines(root, base) if base is not None else None
+    added = added_files(root, base) if base is not None else set()
+    touched = {*lines, *names_of_changed(root, base)} if lines is not None and base else None
+    deleted = {path for path in touched or () if not os.path.lexists(on_disk(root, path))}
+    reader = Reader(root, chosen.path_map, added, deleted)
     coverage = reader.coverage(
         _reports("coverage", chosen.coverage, root, say), chosen.coverage_format
     )
@@ -69,20 +86,40 @@ def _run(chosen: options.Options) -> int:
         # They can say why nothing fits.
         _print_warnings(reader.warnings)
         raise
-    sources, stale = _sources(root, mutation, matches)
-    warnings = reader.warnings + _warn_about_stale(stale)
+    sources, old = _sources(root, coverage, mutation, matches)
+    known = {path for path in names(matches) if path not in reader.unclear}
+    gone = sorted({*(known & deleted), *reader.lost_among(deleted)})
+    warnings = [*chosen.warnings, *reader.warnings]
+    if old:
+        warnings.append(
+            f"The reports are out of date: the source code of {_some(old)} is not the one that the "
+            f"tools saw. {RUN_AGAIN}"
+        )
+    if gone:
+        warnings.append(
+            f"The reports are out of date: they have {_some(gone)}, which the change deletes or "
+            f"renames. {RUN_AGAIN}"
+        )
 
     changed = None
     in_git: dict[str, str] = {}
-    if chosen.diff_base is not None:
-        changed = changed_lines(root, chosen.diff_base)
-        in_git = names_in_git(root, names(matches))
-        warnings += _check_places(root, names(matches), in_git)
+    inside: list[str] = []
+    if chosen.limits.any:
+        reader.refuse_unclear(touched)
+        if touched is not None:
+            reader.refuse_lost(touched - deleted, known)
+    if lines is not None:
+        changed = lines
+        in_git = names_in_git(root, known)
+        warnings += _check_places(root, known - deleted, in_git)
         changed |= {
             path: changed[name] for path, name in in_git.items() if path != name and name in changed
         }
-        inside = sum(1 for path in names(matches) if path in changed)
-        say(f"Changed since {chosen.diff_base}: {len(changed)} files, {inside} of them in the reports")
+        inside = sorted(path for path in names(matches) if path in changed)
+        say(
+            f"Changed since {chosen.diff_base}: {count(len(changed), 'file', 'files')}, {len(inside)} of them in the "
+            "reports"
+        )
     result = merge(
         coverage, mutation, matches, base=chosen.diff_base, changed=changed,
         is_ignored=_ignored_by(chosen.ignore, sources) if chosen.ignore else None,
@@ -90,31 +127,47 @@ def _run(chosen: options.Options) -> int:
     if chosen.ignore:
         warnings += _not_ignorable(result, sources)
     limits = chosen.limits
+    failed = _empty_reports(reader, mutation) if limits.any else []
+    if limits.any:
+        problems, notes = _without_result(reader.without_result, mutation, base is not None)
+        failed += problems
+        warnings += notes
+    if limits.any and (
+        counting := [path for path in old if changed is None or path in changed] + gone
+    ):
+        failed.append(f"The reports are out of date for {_some(counting)}. {RUN_AGAIN}")
     if changed is not None and not gate.has_measured_lines(result):
+        base = base or ""
         warnings += _warn_about_unreported(changed, names(matches))
-        base = chosen.diff_base or ""
         # Someone who mutates only changed files gets an empty report from a branch without code.
         is_empty = not any(file.mutants for file in mutation.values())
-        unknown = names(matches).keys() - in_git.keys()
-        if (
-            limits.any and not reader.empty_coverage
-            and not any(path in changed for path in stale)
-            and not (is_empty and _kinds(coverage) & _kinds(changed.keys() | names_of_changed(root, base)))
-            and not (unknown and hidden_changes(root, base, unknown))
-        ):
-            limits = gate.Limits()
+        unknown = known - in_git.keys()
+        code = sorted(path for path in touched or () if not _is_harmless(path))
+        passes = (
+            not failed or is_empty and not code and failed == _empty_reports(reader, mutation)
+        ) and not reader.empty_coverage and not (unknown and hidden_changes(root, base, unknown))
+        if is_empty and code and failed:
+            failed.append(
+                f"The mutation report can only be empty if just documentation or images changed, "
+                f"but these files changed too: {_some(code)}."
+            )
+        skipped = limits.any and passes
+        if inside := [path for path in inside if path not in old]:
+            warnings.append(
+                f"Files in the reports changed, but not on a measured line: {_some(inside)}. "
+                + ("The thresholds were not applied. " if skipped else "")
+                + "This is normal for comments and declarations. Otherwise the reports are old: "
+                "run your tests and the mutation tool again."
+            )
+        elif skipped:
             warnings.append(
                 "No changed line is in the reports, so the thresholds were not applied."
-                + (" The mutation report held no mutants." if is_empty else "")
             )
-    failed = _empty_reports(reader, mutation) if limits.any else []
+        if skipped:
+            limits, failed = gate.Limits(), []
+            if is_empty:
+                warnings[-1] += " The mutation report held no mutants."
     failed += gate.failures(result.totals, limits)
-    alone = result.totals.unmeasured_survivors
-    if limits.max_weak_lines is not None and result.totals.weak <= limits.max_weak_lines and alone:
-        warnings.append(
-            f"The limit for weak lines does not count everything: {alone} surviving changes are on "
-            "lines without coverage data."
-        )
     matches.only_pending = sum(
         1 for path in matches.pairs if (mutants := mutation[path].mutants)
         and all(mutant.status is Status.PENDING for mutant in mutants)
@@ -126,7 +179,16 @@ def _run(chosen: options.Options) -> int:
     _summarise(result, matches, bool(chosen.ignore), say)
     for problem in failed:
         _print(f"mutov: Threshold failed. {problem}", sys.stderr)
+    if "html" in chosen.formats:
+        say(f"Report: {_from_here(chosen.out_dir / outputs.FILES['html'][1])}")
     return 1 if failed else 0
+
+
+def _from_here(path: Path) -> str:
+    try:
+        return os.path.relpath(path)
+    except ValueError:  # Windows: on another drive.
+        return str(path)
 
 
 def _say(text: str, to_errors: bool) -> None:
@@ -150,50 +212,62 @@ def _reports(kind: str, given: Sequence[Path], root: Path, say: Say) -> Sequence
 
 
 def _sources(
-    root: Path, mutation: dict[str, FileMutation], matches: Matches
+    root: Path,
+    coverage: dict[str, FileCoverage],
+    mutation: dict[str, FileMutation],
+    matches: Matches,
 ) -> tuple[dict[str, str], list[str]]:
-    """The source of each file by its path in the result, and the files that have changed. The
-    source in the mutation report comes first, because the mutants' lines fit it."""
+    """The source of each file by its path in the result, and the files that changed since the
+    reports. The source in the mutation report comes first, because the mutants' lines fit it."""
     sources = {}
-    changed = []
-    for path, (_, mutated) in sorted(names(matches).items()):
+    old = []
+    for path, (covered, mutated) in sorted(names(matches).items()):
         reported = mutation[mutated].source if mutated else None
         current = read_inside(root, path)
         source = reported or current
         if source is not None:
-            sources[path] = _lines(source)
-        if None not in (reported, current) and _lines(reported or "") != _lines(current or ""):
-            changed.append(path)
-    return sources, changed
+            sources[path] = normal(source)
+        if current is None:
+            continue
+        measured = set(coverage[covered].lines) if covered else set()
+        if mutated:
+            measured |= {m.start_line for m in mutation[mutated].mutants if m.start_line}
+        if not can_have_lines(path, measured, current) or mutated and not all(
+            fits(current) for fits in mutation[mutated].fits
+        ):
+            old.append(path)
+    return sources, old
 
 
-def _warn_about_stale(files: list[str]) -> list[str]:
-    if not files:
-        return []
-    return [
-        f"The mutation report is stale: {len(files)} files differ from those in --root, for "
-        f"example {files[0]!r}. Run the mutation tests again to get correct lines."
-    ]
+def _some(files: Sequence[str]) -> str:
+    more = f" and {len(files) - SHOWN} more" if len(files) > SHOWN else ""
+    return ", ".join(repr(file) for file in files[:SHOWN]) + more
 
 
 def _warn_about_unreported(changed: Mapping[str, set[int]], reported: Collection[str]) -> list[str]:
     """The reports can lack a file that they should have, such as one without any test."""
-    kinds = _kinds(reported) - {""}
+    kinds = _kinds(reported) - {""} | SOURCE
     lost = sorted(
         path for path, lines in changed.items()
         if lines and path not in reported and PurePosixPath(path).suffix.lower() in kinds
     )
     if not lost:
         return []
-    more = f" and {len(lost) - 3} more" if len(lost) > 3 else ""
     return [
-        f"{len(lost)} changed files look like source code but are in neither report: "
-        f"{', '.join(map(repr, lost[:3]))}{more}. The reports may be incomplete."
+        count(
+            len(lost), "changed file looks like source code but is in neither report",
+            "changed files look like source code but are in neither report",
+        )
+        + f": {_some(lost)}. The reports may be incomplete."
     ]
 
 
-def _lines(source: str) -> str:
-    return source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+def _is_harmless(path: str) -> bool:
+    """Documentation and images. Everything else can change what the code does."""
+    file = PurePosixPath(path)
+    if file.suffix == ".txt":
+        return re.match(r"(requirements|constraints|cmakelists)", file.name.lower()) is None
+    return file.suffix.lower() in HARMLESS or not file.suffix and file.name.upper() in DOCUMENTS
 
 
 def _kinds(paths: Iterable[str]) -> set[str]:
@@ -215,6 +289,28 @@ def _empty_reports(reader: Reader, mutation: dict[str, FileMutation]) -> list[st
     return problems
 
 
+def _without_result(
+    reports: Mapping[Path, Counter[Status]], mutation: dict[str, FileMutation], has_base: bool
+) -> tuple[list[str], list[str]]:
+    """Problems and warnings. Nothing is weak either if no mutant ran to its end. Ignored is set on
+    purpose, so it is no problem beside results, or in a small change."""
+    has_result = any(m.status.counts for file in mutation.values() for m in file.mutants)
+    problems, warnings = [], []
+    for path, statuses in reports.items():
+        said = ", ".join(f"{number} {status.value}" for status, number in statuses.most_common())
+        if len(statuses) == 1:
+            total, status = sum(statuses.values()), next(iter(statuses)).value
+            said = f"{'its only mutant' if total == 1 else f'all {total} mutants'} ended with {status}"
+        text = f"No mutant in the mutation report {str(path)!r} has a result that counts: {said}."
+        if statuses.keys() != {Status.IGNORED}:
+            problems.append(f"{text} Look at the log of the mutation tool.")
+        elif has_base:
+            warnings.append(text)
+        elif not has_result:
+            problems.append(text)
+    return problems, warnings
+
+
 def _check_places(
     root: Path, paths: Collection[str], in_git: Collection[str]
 ) -> list[str]:
@@ -223,12 +319,12 @@ def _check_places(
     if not lost:
         return []
     problem = (
-        f"git does not track {len(lost)} files of the reports below --root, for example "
-        f"{lost[0]!r}, so their changed lines are unknown and not in the results. They are "
-        "missing, ignored, in a submodule, or marked as unchanged."
+        f"git does not track {count(len(lost), 'file', 'files')} of the reports below --root, for "
+        f"example {lost[0]!r}, so changed lines there are unknown and not in the results. Such files "
+        "are missing, ignored, in a submodule, or marked as unchanged."
     )
     if len(lost) == len(paths):
-        if any((root / path).is_file() for path in lost):
+        if any(on_disk(root, path).is_file() for path in lost):
             raise InputError(
                 f"{problem} Run mutov without --diff-base, or set --root to the folder of the "
                 "submodule."
@@ -257,7 +353,7 @@ def _not_ignorable(result: Result, sources: dict[str, str]) -> list[str]:
     if not lost:
         return []
     return [
-        f"--ignore had no effect on {len(lost)} files, because their source was not found, for "
+        f"--ignore had no effect on {count(len(lost), 'file', 'files')}, because the source was not found, for "
         f"example {lost[0]!r}."
     ]
 
@@ -271,9 +367,15 @@ def _write_reports(
     if not chosen.with_source:
         result, shown = _without_code(result), {}
     _check_folder(chosen.root, chosen.out_dir)
+    from_top = any(form in outputs.FROM_TOP for form in chosen.formats)
+    folder = folder_in_git(chosen.root) if from_top else ""
+    here = _from_here(chosen.root)
     on_screen = []
     for form in chosen.formats:
-        text = outputs.render(form, result, matches, found, shown, chosen.with_source)
+        text = outputs.render(
+            form, result, matches, found, shown, chosen.with_source, folder,
+            "" if here == "." else here.replace(os.sep, "/") + "/",
+        )
         if form in outputs.SCREEN:
             on_screen.append(text)
         else:
@@ -337,19 +439,20 @@ def _summarise(result: Result, matches: Matches, has_ignore: bool, say: Say) -> 
         f"Lines: {totals.verified} verified, {totals.weak} weak, "
         f"{totals.unjudged} unjudged, {totals.uncovered} uncovered"
     )
-    if totals.unmapped_mutants:
+    if totals.unmeasured_lines:
         say(
-            f"Mutants on lines that are not coverable: {totals.unmapped_mutants}, of which "
-            f"{_survivors_off_the_map(result)} survived. They count in the scores, not as weak lines."
+            f"Lines without coverage data: {totals.unmeasured_lines} with missed changes "
+            f"({count(totals.unmeasured_survivors, 'change', 'changes')} in total)"
         )
-    if totals.unmeasured_survivors > _survivors_off_the_map(result):  # Files without any coverage
-        say(f"Surviving changes on lines without coverage data: {totals.unmeasured_survivors}")
     if has_ignore:
         say(f"Undetected mutants left out by --ignore: {totals.ignored_mutants}")
     if result.changed is not None:
         say(
-            f"Not in these results: {result.missed_on_unchanged} missed changes that reach into "
-            "changed lines but start on an unchanged line."
+            "Not in these results: " + count(
+                result.missed_on_unchanged,
+                "missed change that reaches into changed lines but starts on an unchanged line.",
+                "missed changes that reach into changed lines but start on an unchanged line.",
+            )
         )
     _print_warnings(result.warnings)
 
@@ -357,16 +460,3 @@ def _summarise(result: Result, matches: Matches, has_ignore: bool, say: Say) -> 
 def _print_warnings(warnings: Sequence[str]) -> None:
     for warning in warnings:
         _print(safe_line(f"warning: {warning}"), sys.stderr)
-
-
-def _survivors_off_the_map(result: Result) -> int:
-    count = 0
-    for file in result.files:
-        if file.status is FileStatus.NO_COVERAGE_DATA:
-            continue
-        coverable = {line.number for line in file.lines}
-        count += sum(
-            1 for mutant in file.mutants
-            if mutant.status is Status.SURVIVED and mutant.start_line not in coverable
-        )
-    return count

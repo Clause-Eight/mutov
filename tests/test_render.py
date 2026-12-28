@@ -138,7 +138,7 @@ def test_browse_by_folder(run):
     ).html
     start, a, deep = (
         re.search(pattern, page, re.S)[0]
-        for pattern in ("<main>.*</main>", *(f'<section class="view" id="d{n}">.*?</section>' for n in (1, 2)))
+        for pattern in ('<div class="start">.*?</div><section', *(f'<section class="view" id="d{n}">.*?</section>' for n in (1, 2)))
     )
     assert '<a href="#all">All files</a><a href="#missed">Missed changes</a></span></nav>' in start
     assert re.findall(r'<svg.*?<a href="[^"]*">([^<]+)</a>', start) == ["a", "z.js"]

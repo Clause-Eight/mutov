@@ -9,29 +9,42 @@ One command and one report for JavaScript, PHP, Java, Python, .NET and mixed pro
 
 ## The problem
 
-This function has two tests, and both pass. Line coverage is 100%.
+This function books seats for a show. Its two tests check the result, the counter and the refusal. Both pass, and line coverage is 100%.
 
 ```js
-export function shippingCost(total) {
-  if (total >= 50) return 0;
-  return 5;
+export function book(show, seats) {
+  if (seats > show.capacity - show.sold) {
+    throw new Error("Not enough seats");
+  }
+  show.sold += seats;
+  return show.sold;
 }
 ```
 
 ```js
-test("large orders ship free", () => expect(shippingCost(80)).toBe(0));
-test("small orders pay for shipping", () => expect(shippingCost(10)).toBe(5));
+test("books seats", () => {
+  const show = { capacity: 100, sold: 0 };
+  expect(book(show, 2)).toBe(2);
+  expect(show.sold).toBe(2);
+});
+
+test("refuses more seats than the hall has", () => {
+  const show = { capacity: 100, sold: 0 };
+  expect(() => book(show, 101)).toThrow("Not enough seats");
+  expect(show.sold).toBe(0);
+});
 ```
 
-Now change `>=` to `>`. An order of exactly 50 no longer ships free. That is a bug, and both tests still pass. Coverage cannot tell you: it only knows that the line ran.
+Now change `-` to `+`. With 60 of 100 seats sold, the next customer can book 160. Both tests still pass, because each one starts with an empty hall. Coverage cannot tell you: it only knows that the line ran.
 
 Mutation testing tools find this. They make small changes to your code, called mutants, and run your tests against each one. A mutant that no test notices has *survived*. mutov puts those results next to your coverage, line by line:
 
 ```
-src/shipping.js:2: Tests still pass with `total > 50` instead of `total >= 50` [EqualityOperator]
+src/booking.js:2: Tests still pass with `seats >= show.capacity - show.sold` instead of `seats > show.capacity - show.sold` [EqualityOperator]
+src/booking.js:2: Tests still pass with `show.capacity + show.sold` instead of `show.capacity - show.sold` [ArithmeticOperator]
 ```
 
-To fix this one, add a test with the value 50.
+One new test fixes both: with 60 seats sold, 41 more are refused and 40 are booked.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Clause-Eight/mutov/main/docs/images/report-file-dark.png">
@@ -103,7 +116,7 @@ Every line that can run gets one of them:
 
 A weak line has one of three cures:
 
-- **A new input.** No test uses a value for which the change matters, like the 50 above.
+- **A new input.** No test uses a value for which the change matters, like the 60 sold seats above.
 - **A stronger check.** A test uses such a value, but does not look at the result that changes.
 - **Nothing.** The change makes no difference to any result. This is called an equivalent mutant.
 
@@ -151,7 +164,7 @@ When the team trusts it, add `max-weak-lines: 0` to block new weak lines. See [C
 
 ## Limits
 
-- mutov does not run tests or make mutants. If the reports are old or wrong, so is the result. It warns when it can tell.
+- mutov does not run tests or make mutants. If the reports are old or wrong, so is the result. It [notices only some old reports](https://github.com/Clause-Eight/mutov/blob/main/docs/how-it-works.md#old-reports), so make new ones first.
 - Mutation testing is slow, because it runs your tests many times. Start with one folder, or with changed files.
 - Some surviving mutants change nothing that matters, such as a log message. [`--ignore`](https://github.com/Clause-Eight/mutov/blob/main/docs/configuration.md#ignoring-noise) leaves them out of the list, keeps them in the scores and always prints how many.
 - A verified line is not proven correct. It means the tests noticed the changes that your tool tried.

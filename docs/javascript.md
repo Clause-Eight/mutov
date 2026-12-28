@@ -46,7 +46,7 @@ To avoid typing the Stryker options each time, put them in `stryker.config.json`
 Mutate only one file or folder while you work:
 
 ```sh
-npx stryker run --mutate "src/shipping.js"
+npx stryker run --mutate "src/booking.js"
 ```
 
 `npx stryker run --incremental` reuses earlier results for code that did not change. See [Stryker's guide](https://stryker-mutator.io/docs/stryker-js/incremental/).

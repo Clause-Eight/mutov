@@ -25,7 +25,7 @@ mutation = "mutants"
 - Paths start at the folder of the settings file.
 - An unknown key is an error, so a typing mistake cannot switch off a threshold.
 - Settings in both files at once are an error.
-- mutov looks for the file in `--root`, not in the folders above it.
+- mutov looks for the file in `--root`, not in the folders above it. If it sees one there and does not use it, it warns, because the thresholds in it do not apply.
 
 ## All options
 
@@ -44,7 +44,7 @@ mutation = "mutants"
 | `--min-coverage` | percent | | Fails below this line coverage |
 | `--min-mutation` | percent | | Fails below this mutation score |
 | `--min-covered-mutation` | percent | | Fails below this mutation score on covered lines |
-| `--max-weak-lines` | number | | Fails above this number of weak lines. Does not count changes on [lines without coverage data](how-it-works.md#lines-without-coverage-data) |
+| `--max-weak-lines` | number | | Fails above this number of lines with missed changes: weak lines, and [lines without coverage data](how-it-works.md#lines-without-coverage-data) where a change survived |
 | `--ignore` | regular expression | | [Ignores noise](#ignoring-noise). Can be repeated |
 | `--version`, `--help` | | | Command line only |
 
@@ -54,11 +54,15 @@ mutation = "mutants"
 |---|---|
 | 0 | The reports were written and no threshold failed |
 | 1 | A threshold failed. The reports were still written |
-| 2 | Wrong usage, or a report that mutov cannot read |
+| 2 | mutov cannot give a result: wrong usage, a report it cannot read, or a threshold is set and it is unclear which file a report means |
 
 A value equal to a threshold passes. If a score is `n/a` and has a threshold, the threshold fails and mutov says why.
 
-With any threshold set, a coverage report without measured lines or a mutation report without mutants also fails. Otherwise a broken test step would pass.
+With any threshold set, these fail too (exit code 1), because a broken or forgotten test step would pass otherwise:
+
+- a coverage report without measured lines
+- a mutation report without mutants, or in which no mutant has a result
+- [old reports](how-it-works.md#old-reports), if mutov can see it. With `--diff-base`, only files that the branch changed count. Without it, every file in the reports counts.
 
 ### When only documentation changed
 
@@ -68,7 +72,7 @@ With `--diff-base`, all thresholds pass if the branch changed nothing that the r
 warning: No changed line is in the reports, so the thresholds were not applied.
 ```
 
-The mutation report may then be empty, because some teams mutate only the changed files. This holds only if no changed file has the same extension as a file in the coverage report. A coverage report without measured lines always fails.
+The mutation report may then be empty, because some teams mutate only the changed files. This holds only if just documentation and images changed. If a file such as `ci.yml` changed too, an empty report fails. A coverage report without measured lines always fails.
 
 If the branch changed source files that are in neither report, mutov warns and names them.
 

@@ -19,6 +19,8 @@ FILES = {
 }
 # These go to standard output.
 SCREEN = ("github", "text")
+# Their readers know files by the path from the top of the git repository, not from --root.
+FROM_TOP = ("github", "gitlab", "md", "sarif")
 
 
 def render(
@@ -28,11 +30,19 @@ def render(
     found: list[Finding],
     sources: dict[str, str],
     with_source: bool,
+    folder: str = "",
+    from_here: str = "",
 ) -> str:
+    """folder: the path from the top of the git repository to the root. Ends with a slash.
+    from_here: the same from the working folder, so that a click in a terminal opens the file."""
     # Imported here, so that one report does not load the code of the others.
     module = import_module(f"mutov.render.{FILES[name][0] if name in FILES else name}")
     if name == "json":
         return cast(str, module.render(result, matches))
     if name == "html":
         return cast(str, module.render(result, matches, sources, with_source=with_source))
+    if name in FROM_TOP:
+        return cast(str, module.render(result, matches, found, folder))
+    if name == "text":
+        return cast(str, module.render(result, matches, found, from_here))
     return cast(str, module.render(result, matches, found))

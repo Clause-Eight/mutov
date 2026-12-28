@@ -17,8 +17,12 @@ Good to know:
 - **Make the reports from the code that you scan.** If a file has become shorter since the mutation
   run, an issue can point past its last line, and then the whole scan fails. mutov warns when the
   mutation report does not fit the source.
-- **Paths must fit `sonar.projectBaseDir`.** The scan ignores issues in files that it does not know,
-  and says so in its log.
+- **`sonar.projectBaseDir` and `--root` must be the same folder.** SonarQube reads the paths from
+  [`sonar.projectBaseDir`](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui),
+  which is the folder where the scan starts unless you set it. mutov writes them from `--root`. The
+  SonarQube documentation does not say this for issue files, so we tried it: with `--root packages/web`, a scan
+  with `packages/web` as its base folder imported the issue. A scan from the top of the repository
+  skipped it, and said so only in the log: "External issues ignored for 1 unknown files".
 - Imported issues cannot be switched off in a quality profile. Use `--ignore` in mutov.
 
 ## What we tried
@@ -30,10 +34,11 @@ On 28 December 2026, with SonarQube Community Build 26.12.0.136340 (`sonarqube:c
 | Scan | Imported | Gate "Sonar way" |
 |---|---|---|
 | 1. Without the import | 0 | Passed |
-| 2. With the import, one weak line in old code | 1 issue, line 7 | Passed |
-| 3. With a new function that has its own weak line | 2 issues, lines 7 and 16 | **Failed**: "New issues 1, Required = 0" |
+| 2. With the import, one weak line in old code | 2 issues, both on line 2 | Passed |
+| 3. With a new function that has its own weak line | 3 issues, lines 2, 2 and 10 | **Failed**: "New issues 1, Required = 0" |
 
-The Issues page shows the text, such as "Tests still pass with `total >= 100` instead of `total > 100`",
+The Issues page shows the text, such as "Tests still pass with
+`show.capacity + show.sold` instead of `show.capacity - show.sold`",
 with the labels "Maintainability Low", "Adaptability" and "mutov", and the line number. In scan 3 the
 gate failed with every severity we tried, also with the lowest one, "Info".
 

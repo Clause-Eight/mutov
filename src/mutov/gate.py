@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from mutov.merge import Counts, Result
+from mutov.words import count
 
 
 @dataclass(frozen=True)
@@ -44,8 +45,12 @@ def failures(totals: Counts, limits: Limits) -> list[str]:
         if minimum is not None and (problem := _too_low(name, unit, minimum, part, whole))
     ]
     most = limits.max_weak_lines
-    if most is not None and totals.weak > most:
-        failed.append(f"There are {totals.weak} weak lines, and at most {most} are allowed.")
+    missed = totals.weak + totals.unmeasured_lines
+    if most is not None and missed > most:
+        failed.append(
+            f"{count(missed, 'line', 'lines')} with missed changes ({totals.weak} weak, "
+            f"{totals.unmeasured_lines} without coverage data), the limit is {most}."
+        )
     return failed
 
 

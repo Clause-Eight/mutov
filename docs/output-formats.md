@@ -18,6 +18,16 @@ The last seven hold [findings](how-it-works.md#order-of-the-findings), which are
 
 `github` and `text` print only findings to standard output. The summary with the scores then goes to standard error, so you can pipe the output.
 
+If `--root` is a package inside a repository, the paths start where their reader expects it:
+
+| Format | Paths start at |
+|---|---|
+| `github`, `gitlab`, `sarif`, `md` | The top of the git repository |
+| `text` | The folder where you run mutov |
+| `html`, `json`, `tasks`, `sonar` | `--root` |
+
+For `sonar`, set [`sonar.projectBaseDir`](sonarqube.md#good-to-know) to the same folder as `--root`.
+
 With `--no-source`, no format contains code from your project. Paths and line numbers stay. In JSON, `replacement` and `description` are `null`.
 
 ## HTML
@@ -35,9 +45,9 @@ The schema is [mutov.schema.json](mutov.schema.json) (JSON Schema 2020-12). A sh
   "diff": null,
   "totals": {
     "line_coverage": 1.0,
-    "mutation_score": 0.8,
-    "covered_mutation_score": 0.8,
-    "line_states": { "uncovered": 0, "weak": 1, "verified": 1, "unjudged": 1 }
+    "mutation_score": 0.7777777777777778,
+    "covered_mutation_score": 0.7777777777777778,
+    "line_states": { "uncovered": 0, "weak": 1, "verified": 2, "unjudged": 1 }
   }
 }
 ```

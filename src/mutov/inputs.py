@@ -1,21 +1,23 @@
 """Reads reports, and joins several of them into one."""
 
 import posixpath
-import shlex
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import replace
 from itertools import zip_longest
 from pathlib import Path
 from typing import TypeVar
 
 from mutov.formats import COVERAGE, MUTATION, MUTMUT, choose
-from mutov.locate import MOST_FILES, Locator
+from mutov.locate import MOST_FILES, Meanings, Origin, Places
 from mutov.model import (
     CoverageReport, FileCoverage, FileMutation, InputError, Mutant, MutationReport, Status,
 )
 from mutov.parsers import mutmut
 from mutov.paths import (
-    Matches, Normaliser, common_end, is_absolute, match, read_inside, same_files,
+    Matches, Normaliser, common_end, is_absolute, match, on_disk, read_inside, same_files,
 )
+from mutov.words import count, quoted
 
 # For a mutant that is in several reports: the tests as a whole noticed it if any run did.
 BEST_FIRST = (
@@ -32,60 +34,81 @@ NO_MUTANTS = (
 
 
 class Reader:
-    def __init__(self, root: Path, path_map: Iterable[tuple[str, str]]) -> None:
+    def __init__(
+        self, root: Path, path_map: Iterable[tuple[str, str]], added: Collection[str] = (),
+        deleted: Collection[str] = (),
+    ) -> None:
+        """added, deleted: the files that the change adds and deletes, if one is looked at."""
         self.root = root
         self.warnings: list[str] = []
         self._normalise = Normaliser(root, path_map)
         self._below_root = Normaliser(root)
-        self._locate = Locator(root)
-        self._unclear: dict[str, list[str]] = {}
-        """The files that a path in the results could mean, if nothing decides between them."""
+        self._meanings = Meanings(root, added, deleted)
+        self._locate = self._meanings.now
+        self.unclear: dict[str, list[str]] = {}
+        """The files that a path could mean, if nothing decides between them, by its name in the
+        results. That is no name of a file, so nothing can be joined with it by chance."""
+        self._written: dict[str, str] = {}
+        """Those paths as the reports have them."""
+        self._doubtful: dict[str, list[str]] = {}
+        """The same for paths where the root is likely, but not certain."""
         self._lost: set[str] = set()
         """Paths in the results that nothing below the root explains."""
+        self._counts: dict[str, int] = {}
         self._sure: set[str] = set()
         """Paths in the results whose start is known, so another path is another file."""
-        self._in_several_sources: set[str] = set()
-        """Those of the unclear paths that come from a Cobertura report with several folders."""
+        self._in_several_sources: dict[str, list[str]] = {}
+        """Unclear paths from a Cobertura report with several folders."""
         self._unproven: list[str] = []
         self.empty_coverage: list[Path] = []
         """Reports without any measured line."""
         self.empty_mutation: list[Path] = []
         """Reports without any mutant."""
+        self.without_result: dict[Path, Counter[Status]] = {}
+        """Reports with mutants of which none has a result, and what they have instead."""
 
     def coverage(self, paths: Sequence[Path], chosen: str | None) -> dict[str, FileCoverage]:
+        self._counts["coverage"] = len(paths)
         total: dict[str, FileCoverage] = {}
         for path in paths:
             report = self._read(path, lambda: _coverage_report(path, chosen))
             if not any(file.lines for file in report.files.values()):
                 self.empty_coverage.append(path)
             files: dict[str, FileCoverage] = {}
-            homes = self._locate.homes(path)
-            for name, place in self._places(path, self._in_folders(report, homes), homes).items():
+            origin = Origin(self._locate.homes(path), self._locate.is_from_root(path), report.modules)
+            places = self._places(path, self._in_folders(report, origin), origin, "coverage")
+            for name, place in places.items():
                 files.setdefault(place, FileCoverage()).add_run(report.files[name])
             for name, coverage in self._aligned(total, files, "coverage").items():
                 total.setdefault(name, FileCoverage()).add_run(coverage)
         return total
 
     def mutation(self, paths: Sequence[Path], chosen: str | None) -> dict[str, FileMutation]:
+        self._counts["mutation"] = len(paths)
         total: dict[str, FileMutation] = {}
         differing: list[str] = []
         for path in paths:
             homes = self._locate.homes(path)
-            is_certain = False
+            is_from_root = self._locate.is_from_root(path)
             report = self._read(path, lambda: _mutation_report(path, chosen, self.root, homes))
             if not any(file.mutants for file in report.files.values()):
                 self.empty_mutation.append(path)
+            statuses = Counter(m.status for file in report.files.values() for m in file.mutants)
+            if statuses and not any(status.counts for status in statuses):
+                self.without_result[path] = statuses
             files: dict[str, FileMutation] = {}
             if report.folder:
                 # The normaliser needs a file to tell the root from a folder outside.
                 own = self._normalise(posixpath.join(report.folder.replace("\\", "/"), "x"))
                 if not is_absolute(own):
-                    homes, is_certain = [own.removesuffix("x"), *homes], True
+                    homes, is_from_root = [own.removesuffix("x"), *homes], True
             names = {name: self._normalise(name) for name in report.files}
-            for name, place in self._places(path, names, homes, is_certain).items():
+            origin = Origin(homes, is_from_root, report.modules)
+            for name, place in self._places(path, names, origin, "mutation").items():
                 mutation = report.files[name]
                 file = files.setdefault(place, FileMutation(source=mutation.source))
                 file.mutants.extend(mutation.mutants)
+                file.fits.extend(mutation.fits)
             for name, mutation in self._aligned(total, files, "mutation").items():
                 if name not in total:
                     total[name] = mutation
@@ -94,17 +117,19 @@ class Reader:
                 if None not in (before.source, mutation.source) and before.source != mutation.source:
                     differing.append(name)
                 total[name] = FileMutation(
-                    _join(before.mutants, mutation.mutants), before.source or mutation.source
+                    _join(before.mutants, mutation.mutants), before.source or mutation.source,
+                    before.fits + mutation.fits,
                 )
         if self.empty_mutation and len(self.empty_mutation) < len(paths):
             # Honest for a package with only types, for example. Stryker writes such a report.
             self.warnings.append(
-                f"{len(self.empty_mutation)} of the {len(paths)} mutation reports have no mutants, "
+                f"{len(self.empty_mutation)} of the {len(paths)} mutation reports "
+                f"{'has' if len(self.empty_mutation) == 1 else 'have'} no mutants, "
                 f"for example {str(self.empty_mutation[0])!r}. {NO_MUTANTS}"
             )
         if differing:
             self.warnings.append(
-                f"The mutation reports have different source code for {len(differing)} files, for "
+                f"The mutation reports have different source code for {count(len(differing), 'file', 'files')}, for "
                 f"example {differing[0]!r}. Either the reports are from different commits, and "
                 "some mutants are on the wrong line, or these are different files with the same "
                 "name in several packages. Then run mutov once per package."
@@ -112,31 +137,16 @@ class Reader:
         return total
 
     def match(self, coverage: Iterable[str], mutation: Iterable[str]) -> Matches:
-        matches = match(coverage, mutation, self._are_different, self._sure.__contains__)
-        assumed = []
+        matches = match(
+            coverage, mutation, self._are_different, self._sure.__contains__, bool(self.unclear)
+        )
         for mutated, covered in matches.pairs.items():
-            unclear = [path for path in (covered, mutated) if path in self._unclear]
-            if unclear and covered != mutated:
-                raise InputError(
-                    f"The coverage report has {covered!r} and the mutation report has "
-                    f"{mutated!r}. {self._explain(unclear[0])}"
-                )
-            if unclear:
-                assumed.append(covered)
-                continue
             if covered in self._lost or mutated in self._lost:
                 self._unproven.append(covered)
             if self._locate.exists(covered) != self._locate.exists(mutated):
                 matches.names[mutated] = covered if self._locate.exists(covered) else mutated
         files = {matches.names.get(m, c) for m, c in matches.pairs.items()}
         self._warn_about_lost(files.union(matches.coverage_only, matches.mutation_only))
-        if assumed:
-            self.warnings.append(
-                f"mutov assumes that {len(assumed)} paths mean the same file in the coverage "
-                f"report and in the mutation report, for example {min(assumed)!r}, but each of "
-                f"them could be one of several files: {_listed(self._unclear[min(assumed)])}. To be "
-                f"sure, {self._advice(min(assumed))}."
-            )
         return matches
 
     def _read(self, path: Path, read: Callable[[], Report]) -> Report:
@@ -148,31 +158,84 @@ class Reader:
         return report
 
     def _places(
-        self, report: Path, names: dict[str, str], homes: Sequence[str], is_certain: bool = False
+        self, report: Path, names: dict[str, str], origin: Origin, kind: str
     ) -> dict[str, str]:
-        """The place below the root for each name in a report. is_certain: the report says where
-        its paths start."""
-        # An absolute path below the root needs no search, even if the file is gone.
+        """The place below the root for each name in a report, or a name that says that the place
+        is unclear."""
+        # An absolute path below the root needs no search, even if the file is gone. And the user
+        # knows best.
         exact = {
             path for name, path in names.items()
             if is_absolute(name.replace("\\", "/")) and not is_absolute(path)
             and self._below_root(name) == path
+            or self._normalise.is_mapped(name) and self._locate.exists(path)
         }
-        is_from_root = is_certain or self._locate.is_from_root(report)
-        places = self._locate(set(names.values()) - exact, homes, is_from_root)
-        self._unclear |= places.unclear
+        modules = {names[name]: about for name, about in origin.modules.items() if names[name] == name}
+        several = {path for path in names.values() if path in self._in_several_sources}
+        places = self._meanings(
+            set(names.values()) - exact - several, replace(origin, modules=modules)
+        )
+        places.unclear |= {path: self._in_several_sources[path] for path in several}
         self._lost |= places.lost
         self._sure |= exact | set(places.found.values())
-        if taken := sorted(path for path in places.unclear if self._locate.exists(path)):
-            self.warnings.append(
-                f"{str(report)!r}: {len(taken)} paths, for example {taken[0]!r}, could be one of "
-                f"several files: {_listed(places.unclear[taken[0]])}. mutov took the file of --root. "
-                f"If this is wrong, {self._advice(taken[0])}."
-            )
-        self.warnings += [f"{str(report)!r}: {warning}" for warning in places.warnings]
+        self._doubtful |= {
+            places.found[path]: files for path, files in places.doubtful.items() if path in places.found
+        }
+        self._warn_about_places(report, places)
+        for path, files in places.unclear.items():
+            name = f"{path} ({kind}, unclear place)"
+            self.unclear[name] = sorted(set(self.unclear.get(name, [])) | set(files))
+            self._written[name] = path
+            places.found[path] = name
         return {name: places.found.get(path, path) for name, path in names.items()}
 
-    def _in_folders(self, report: CoverageReport, homes: Sequence[str]) -> dict[str, str]:
+    def _warn_about_places(self, report: Path, places: Places) -> None:
+        if places.unclear:
+            path = min(places.unclear)
+            self.warnings.append(
+                f"{str(report)!r}: {count(len(places.unclear), 'path', 'paths')}, for example {path!r}, "
+                f"could be one of several files: {_listed(places.unclear[path])}. So these results are "
+                f"not joined with those of the other report. To fix it, {self._advice(path, places.unclear[path])}."
+            )
+        if places.doubtful:
+            path = min(places.doubtful)
+            files = places.doubtful[path]
+            self.warnings.append(
+                f"{str(report)!r}: all its paths, for example {path!r}, exist below --root, but also "
+                f"in another folder: {_listed(files)}. mutov took the files of --root. If this is "
+                f"wrong, {self._advice(path, files)}."
+            )
+
+    def refuse_unclear(self, changed: Collection[str] | None) -> None:
+        """For thresholds: they must not pass while it is open which file a result is about.
+        changed: only these files count."""
+        for name, files in sorted(self.unclear.items()):
+            if changed is None or any(file in changed for file in files):
+                path = self._written[name]
+                raise InputError(
+                    f"The thresholds need to know which file {path!r} in the reports is. "
+                    f"{self._explain(path, files)}"
+                )
+
+    def lost_among(self, files: Collection[str]) -> list[str]:
+        """Those of the files that a path without a known place could mean."""
+        lost = {posixpath.basename(path) for path in self._lost}
+        return sorted(file for file in files if posixpath.basename(file) in lost)
+
+    def refuse_lost(self, changed: Collection[str], known: Collection[str]) -> None:
+        """The same for changed files that no report seems to have, but that a path without a
+        known place could mean. known: the files in the reports."""
+        by_name: dict[str, str] = {}
+        for path in sorted(self._lost, reverse=True):
+            by_name[posixpath.basename(path)] = path
+        for file in sorted(set(changed) - set(known)):
+            if lost := by_name.get(posixpath.basename(file)):
+                raise InputError(
+                    f"The thresholds need to know which file {lost!r} in the reports is. It could be "
+                    f"{file!r}, which changed. {_map_advice(lost, [file])}."
+                )
+
+    def _in_folders(self, report: CoverageReport, origin: Origin) -> dict[str, str]:
         """Cobertura lists the source folders apart from the paths. With several folders it does
         not say which one belongs to a path, so only a file that exists can tell."""
         folders = [folder.replace("\\", "/") for folder in dict.fromkeys(report.folders)]
@@ -183,21 +246,25 @@ class Reader:
             names[original] = self._normalise(name)
             if folders and not is_absolute(name):
                 choices[original] = [self._normalise(posixpath.join(f, name)) for f in folders]
-        found = self._locate({path for paths in choices.values() for path in paths}, homes).found
+        if len(folders) == 1:
+            return names | {name: paths[0] for name, paths in choices.items()}
+        found = self._locate({path for paths in choices.values() for path in paths}, origin).found
         several = {}
         for name, paths in choices.items():
             exist = sorted({p for path in paths if self._locate.exists(p := found.get(path, path))})
-            if len(folders) == 1 or len(exist) == 1:
-                names[name] = exist[0] if exist else paths[0]
+            if len(exist) == 1:
+                names[name] = exist[0]
             elif exist:
                 several[names[name]] = exist
         if several:
-            self._unclear |= several
-            self._in_several_sources |= several.keys()
+            self._in_several_sources |= several
             path = min(several)
             self.warnings.append(
-                f"{len(several)} paths of the Cobertura report are in more than one of its source "
-                f"folders, for example {path!r}, which could be {_listed(several[path])}. The "
+                count(
+                    len(several), "path of the Cobertura report is in more than one of its source folders",
+                    "paths of the Cobertura report are in more than one of its source folders",
+                )
+                + f", for example {path!r}, which could be {_listed(several[path])}. The "
                 "report does not say which one it means, and could count them as one file. Write "
                 "one report per source folder."
             )
@@ -210,41 +277,39 @@ class Reader:
             self._are_different,
         )
         for name, same in sorted(known.items()):
-            if unclear := [path for path in (name, same) if path in self._unclear]:
-                raise InputError(f"{name!r} is in several {kind} reports. {self._explain(unclear[0])}")
+            if places := self.unclear.get(name) or self._doubtful.get(name):
+                path = self._written.get(name, name)
+                raise InputError(
+                    f"{path!r} is in several {kind} reports. {self._explain(path, places)}"
+                )
             if name in self._lost or same in self._lost:
                 self._unproven.append(name)
         return {known.get(name, name): file for name, file in files.items()}
 
     def _are_different(self, one: str, other: str) -> bool:
         if self._locate.exists(one) and self._locate.exists(other):
-            return not (self.root / one).samefile(self.root / other)
+            return not on_disk(self.root, one).samefile(on_disk(self.root, other))
         return one in self._sure and other in self._sure
 
-    def _explain(self, path: str) -> str:
-        places = self._unclear[path]
+    def _explain(self, path: str, places: Sequence[str]) -> str:
         listed = "\n".join(f"  {place!r}" for place in places[:20])
         if len(places) > 20:
             listed += f"\n  and {len(places) - 20} more"
-        advice = self._advice(path)
+        advice = self._advice(path, places)
         return f"{path!r} could be any of these files:\n{listed}\n{advice[0].upper()}{advice[1:]}."
 
-    def _advice(self, path: str) -> str:
+    def _advice(self, path: str, places: Sequence[str]) -> str:
         """What to do about an unclear path."""
         if path in self._in_several_sources:
             return "write one report per source folder, instead of one for all of them"
-        places = self._unclear[path]
-        if len(places) == 1:
-            pair = shlex.quote(f"{path}={places[0]}")
-            return (
-                f"use --path-map {pair} if it is that file. If not, it is gone, so run the tools "
-                "again"
-            )
-        return self._locate.separately(place[: -common_end(path, place)] for place in places)
+        apart = self._locate.separately(place[: -common_end(path, place) or None] for place in places)
+        if max(self._counts.values()) > 1:
+            return apart  # --path-map changes the paths of all reports.
+        return f"{_map_advice(path, places)}. For reports of several packages, {apart}"
 
     def _warn_about_lost(self, files: set[str]) -> None:
         missing = sorted(
-            file for file in files if not self._locate.exists(file) and file not in self._unclear
+            file for file in files if not self._locate.exists(file) and file not in self.unclear
         )
         if missing and len(missing) == len(files):
             self.warnings.append(
@@ -254,9 +319,12 @@ class Reader:
             )
         elif self._unproven:
             self.warnings.append(
-                f"{len(set(self._unproven))} files are in several reports but not below --root, for "
-                f"example {min(self._unproven)!r}, so mutov only assumes from their names that "
-                "they are the same files."
+                count(
+                    len(set(self._unproven)), "file is in several reports but not below --root",
+                    "files are in several reports but not below --root",
+                )
+                + f", for example {min(self._unproven)!r}. mutov only assumes from the names that the "
+                "same file is meant."
             )
         if len(files) > len(missing) > len(files) / 2:
             self.warnings.append(
@@ -269,6 +337,13 @@ class Reader:
                 f"There are more than {MOST_FILES} files below --root, so mutov did not search "
                 "them for the files in the reports. Use a smaller --root, or --path-map FROM=TO."
             )
+
+
+def _map_advice(path: str, places: Sequence[str]) -> str:
+    pairs = [quoted(f"{path}={place}") for place in places]
+    if len(pairs) == 1:
+        return f"Use --path-map {pairs[0]} if it is that file. If not, it is gone, so run the tools again"
+    return f"say which one it is, for example with --path-map {pairs[0]}"
 
 
 def _listed(places: Sequence[str]) -> str:

@@ -3,13 +3,14 @@ this never guesses."""
 
 import posixpath
 import re
-import shlex
+import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from itertools import takewhile
 from pathlib import Path
 
 from mutov.model import InputError
+from mutov.words import quoted
 
 MOST_COMPARED = 100
 
@@ -19,6 +20,10 @@ class Normaliser:
         roots = {root.absolute().as_posix(), root.resolve().as_posix()}
         self._roots = sorted((_clean(path) for path in roots), key=len, reverse=True)
         self._map = [(_clean(old), _clean(new) if new else "") for old, new in path_map]
+
+    def is_mapped(self, path: str) -> bool:
+        """Whether the user said with --path-map what this path means."""
+        return any(_below(_clean(path), old) is not None for old, _ in self._map)
 
     def __call__(self, path: str) -> str:
         path = _clean(path)
@@ -40,7 +45,21 @@ def is_absolute(path: str) -> bool:
 
 def _clean(path: str) -> str:
     # normpath keeps a double slash at the start, which would hide a match.
-    return re.sub(r"^//+", "/", posixpath.normpath(path.replace("\\", "/")))
+    return one_form(re.sub(r"^//+", "/", posixpath.normpath(path.replace("\\", "/"))))
+
+
+def one_form(path: str) -> str:
+    """Unicode has two ways to write an é, and tools, git and file systems differ in it."""
+    return unicodedata.normalize("NFC", path)
+
+
+def on_disk(root: Path, path: str) -> Path:
+    """The file below the root, in the form that the file system has."""
+    file = root / path
+    if path.isascii() or file.exists():
+        return file
+    other = root / unicodedata.normalize("NFD", path)
+    return other if other.exists() else file
 
 
 def _below(path: str, folder: str) -> str | None:
@@ -71,15 +90,17 @@ def match(
     mutation: Iterable[str],
     are_different: Callable[[str, str], bool] = _never,
     is_sure: Callable[[str], bool] = lambda path: False,
+    has_unclear: bool = False,
 ) -> Matches:
     """Finds the coverage path for each mutation path. is_sure: this path is right as it is.
+    has_unclear: some paths were set apart, which can be why nothing matches.
 
     Two paths that only share their last part, such as a/index.js and b/index.js, are
     different files.
     """
     covered, mutated = set(coverage), set(mutation)
     pairs = same_files(covered, mutated, "coverage report", "mutation report", are_different)
-    if covered and mutated and not pairs:
+    if covered and mutated and not pairs and not has_unclear:
         raise InputError(
             "No file in the coverage report matches a file in the mutation report.\n"
             f"  coverage, for example: {min(covered)!r}\n"
@@ -107,7 +128,7 @@ def _how_to_line_up(
     if not best:
         return "They look like reports of different projects, or of different parts of one."
     old, new = pair if not is_sure(pair[0]) else pair[::-1]
-    change = shlex.quote(f"{old[:-best].rstrip('/') or old}={new[:-best].rstrip('/') or '.'}")
+    change = quoted(f"{old[:-best].rstrip('/') or old}={new[:-best].rstrip('/') or '.'}")
     return (
         f"If {pair[1]!r} and {pair[0]!r} are the same file, line the paths up with "
         f"--path-map {change}."
@@ -180,7 +201,7 @@ def _refuse_ties(links: list[tuple[str, str]], these_name: str, others_name: str
                 first, _, rest = path.strip("/").partition("/")
                 one = min(candidates)
                 start = one[: len(one) - len(rest) - 1] if rest else one
-                change = shlex.quote(f"{'/' * path.startswith('/')}{first}={start}")
+                change = quoted(f"{'/' * path.startswith('/')}{first}={start}")
                 raise InputError(
                     f"{path!r} matches several files in the {name} equally well:\n{listed}\n"
                     "If the other report is about only one of them, choose it, for example with "
@@ -194,7 +215,7 @@ def read_inside(root: Path, path: str) -> str | None:
     and not hidden."""
     try:
         base = root.resolve()
-        file = (base / path).resolve()
+        file = on_disk(base, path).resolve()
         if not file.is_relative_to(base) or not file.is_file():
             return None
         # A report could name .env or .git/config, and the HTML report shows what is read here.

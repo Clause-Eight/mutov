@@ -6,6 +6,7 @@ https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-comm
 from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.paths import Matches
+from mutov.render.listed import listed
 from mutov.render.plain import by_line, sentence
 from mutov.render.verdict import has_judged_lines, verdict
 from mutov.safe import safe_line
@@ -15,8 +16,12 @@ MOST = 10
 SENTENCES = 5
 
 
-def render(result: Result, matches: Matches, found: list[Finding]) -> str:
-    if not found and (result.totals.weak or not has_judged_lines(result)):
+def render(
+    result: Result, matches: Matches, found: list[Finding], folder: str = ""
+) -> str:
+    """folder: goes in front of the paths, and ends with "/"."""
+    found = listed(result, found, folder)
+    if not found and not has_judged_lines(result):
         return f"::notice title=mutov::{_data(verdict(result))}\n"
     lines = by_line(found)
     rows = [_warning(path, line, on_line) for path, line, on_line in lines[:MOST]]

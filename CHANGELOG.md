@@ -13,5 +13,6 @@ First release.
 - Finds reports in their usual places. Settings can go in `mutov.toml` or `pyproject.toml`.
 - `--diff-base` looks only at changed lines.
 - Thresholds for CI: `--min-coverage`, `--min-mutation`, `--min-covered-mutation` and `--max-weak-lines`.
+- With a threshold set, empty reports and reports that are known to be out of date fail.
 - `--ignore` leaves out noise and always prints how much.
 - GitHub Action, Docker image and pre-commit hook, with examples for GitLab, Bitbucket and SonarQube.

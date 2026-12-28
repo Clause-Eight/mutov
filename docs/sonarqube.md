@@ -22,7 +22,7 @@ Each [finding](how-it-works.md#order-of-the-findings) becomes one maintainabilit
 
 ## Good to know
 
-- Run mutov and the scanner in the same folder, so that the paths match. The scan skips issues in files that it does not know, and says so in its log.
+- `sonar.projectBaseDir` and `--root` must be the same folder. By default, both are the folder where you start the tool. Otherwise the scan skips the issues and says so only in its log: "External issues ignored for 1 unknown files".
 - Make the reports from the code that you scan. If a file got shorter since the mutation run, an issue can point past its last line, and the whole scan fails.
 - To start with fewer issues, import only changed lines with `--diff-base origin/main`.
 - SonarQube does not list external rules on its Rules page or in quality profiles. To leave findings out, use [`--ignore`](configuration.md#ignoring-noise).

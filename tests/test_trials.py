@@ -85,14 +85,26 @@ def test_a_file_without_any_coverage_data(run):
     assert result.report["totals"]["survived_without_coverage_data"] == 1
 
 
-def test_the_limit_for_weak_lines_does_not_hide_them(long_statement):
+def test_the_limit_counts_lines_without_coverage_data(long_statement):
     result = long_statement("--max-weak-lines", "1")
-    said = "2 surviving changes are on lines without coverage data"
-    assert result.code == 0 and said in result.err
-    assert any(said in warning for warning in result.report["warnings"])
-    assert said not in long_statement().err
-    assert said not in long_statement("--max-weak-lines", "0").err  # It fails anyway.
-    assert said not in long_statement("--max-weak-lines", "1", mutants=[(1, "Survived")]).err
+    said = "lines with missed changes (1 weak, "
+    assert result.code == 1 and said in result.err
+    assert long_statement("--max-weak-lines", "9").code == 0
+    assert long_statement("--max-weak-lines", "1", mutants=[(1, "Survived")]).code == 0
+
+
+def test_no_output_says_that_all_changes_were_noticed(run):
+    result = run(
+        lcov({"a": {1: 1}}), stryker({"a": [(1, "Killed"), (4, "Survived")]}), "--format", "html,md,json",
+    )
+    for text in (result.html, result.md):
+        assert "noticed every change" not in text
+
+
+def test_lines_count_once(run):
+    result = run(lcov({"a": {1: 1}}), stryker({"a": [(4, "Survived")] * 3}), "--max-weak-lines", "0")
+    assert "1 line with missed changes (0 weak, 1 without coverage data), the limit is 0." in result.err
+    assert run(lcov({"a": {1: 1}}), stryker({"a": [(4, "Survived")] * 3}), "--max-weak-lines", "1").code == 0
 
 
 def test_ignored_survivors_are_not_listed(run, tmp_path):

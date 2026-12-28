@@ -52,7 +52,7 @@ def test_pending_mutants_do_not_count(run):
     result = run(lcov(ONE), stryker({"src/a.js": [(1, "Pending")]}))
     assert result.report["totals"]["mutation_score"] is None
     assert result.report["files"][0]["lines"][0]["state"] == "unjudged"
-    assert "1 mutants are still Pending" in result.err
+    assert "1 mutant is still Pending" in result.err
 
 
 def test_conflicting_reports_keep_both_facts(run):

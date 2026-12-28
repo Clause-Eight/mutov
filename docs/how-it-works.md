@@ -85,13 +85,27 @@ A file in only one report stays in the result. "Not mutated" files have no mutat
 
 ## Lines without coverage data
 
-Some mutants start on a line that the coverage report does not list, often a later line of a long statement. They count in the mutation score, but the line has no state, so it is not a weak line and does not count for `--max-weak-lines`.
+Some mutants start on a line that the coverage report does not list, often a later line of a long statement. They count in the mutation score, but the line has no state, so it is not called weak.
 
-If such a mutant survived, mutov still lists it, after the others and marked "no coverage data for this line".
+If such a mutant survived, mutov lists it after the others, marked "no coverage data for this line". The line counts for `--max-weak-lines`, like a weak line. Otherwise leaving a file out of the coverage report would turn a red build green.
 
 ## Timeouts
 
 A mutant that makes the tests run too long counts as noticed, as in the mutation tools themselves. But a time limit that is too short can turn a survivor into a timeout. So mutov prints how many there are. If there are many, raise the limit of your mutation tool. For [Infection with PHPStan](php.md#two-things-that-raise-the-score) this matters most.
+
+## Old reports
+
+If you change code and do not run the tools again, the reports describe code that is gone. mutov cannot always see that:
+
+| Report | What mutov compares | What it misses |
+|---|---|---|
+| StrykerJS, Stryker.NET, Infection | The whole file | Nothing in the files of the report |
+| mutmut | The functions that it mutated, and whether each other line was there | Some lines removed or moved outside of those functions |
+| PIT and all coverage reports | Only line numbers, because they hold no source | Every edit that moves no lines, and some that do |
+
+For Kotlin, Scala and Groovy, line numbers prove even less, so mutov does not check for lines after the end of the file.
+
+mutov always warns when it sees an old report. With a threshold set, it also [fails](configuration.md#exit-codes). Changed tests are never noticed, because no report holds them.
 
 ## When the reports disagree
 
@@ -113,4 +127,4 @@ Deleting code can also weaken tests, but a deleted line has no line to show, so 
 
 ## Order of the findings
 
-A finding is one surviving mutant, except on lines that coverage says never ran. Findings on lines that tests run come first, then those on [lines without coverage data](#lines-without-coverage-data). In each group, lines with the most missed changes come first, then path, then line number. That is the whole rule.
+A finding is one surviving mutant, except on lines that coverage says never ran. A weak line can also have changes that no test reaches, such as the second half of `a && b`. If it has only those, the outputs list the line once. Findings on lines that tests run come first, then those on [lines without coverage data](#lines-without-coverage-data). In each group, lines with the most missed changes come first, then path, then line number. That is the whole rule.

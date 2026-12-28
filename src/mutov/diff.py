@@ -11,6 +11,7 @@ from collections.abc import Collection
 from pathlib import Path
 
 from mutov.model import InputError
+from mutov.paths import on_disk, one_form
 
 # A git hook has these. They would make git look at another folder than the root.
 FROM_HOOK = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_DIFF_OPTS")
@@ -49,7 +50,7 @@ def changed_lines(root: Path, ref: str) -> dict[str, set[int]]:
     changed = parse(diff)
     untracked = _checked(root, "ls-files", "--others", "--exclude-standard", "-z", "--", ".")
     for name in untracked.split(b"\0"):
-        file = root / _text(name)
+        file = root / name.decode("utf-8", "replace")
         if name and file.is_file() and not file.is_symlink():
             changed[_text(name)] = set(range(1, file.read_bytes().count(b"\n") + 2))
     return changed
@@ -63,6 +64,16 @@ def names_of_changed(root: Path, ref: str) -> set[str]:
         root, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--relative",
         "--ignore-submodules", base, "--", ".",
     )
+    return {_text(name) for name in listed.split(b"\0") if name}
+
+
+def added_files(root: Path, ref: str) -> set[str]:
+    """Files that the merge base does not have, also untracked ones."""
+    base = _checked(root, "merge-base", f"{ref}^{{commit}}", "HEAD").decode().strip()
+    listed = _checked(
+        root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", "--no-ext-diff",
+        "--relative", "--ignore-submodules", base, "--", ".",
+    ) + _checked(root, "ls-files", "--others", "--exclude-standard", "-z", "--", ".")
     return {_text(name) for name in listed.split(b"\0") if name}
 
 
@@ -101,6 +112,16 @@ def _how_to_fetch(ref: str) -> str:
     )
 
 
+def folder_in_git(root: Path) -> str:
+    """The path from the top of the git repository to the root: empty, or with a slash at the end.
+    Also empty outside of a repository, or without git."""
+    try:
+        done = _git(root, "rev-parse", "--show-prefix")
+    except InputError:
+        return ""
+    return _text(done.stdout.rstrip(b"\n")) if not done.returncode else ""
+
+
 def names_in_git(root: Path, paths: Collection[str]) -> dict[str, str]:
     """For each path whose changes git can show, the path that git uses: another one if the path
     is a link. Files that are ignored, in a submodule or marked as unchanged are left out."""
@@ -112,7 +133,7 @@ def names_in_git(root: Path, paths: Collection[str]) -> dict[str, str]:
     names = {}
     for path in paths:
         try:
-            name = (root / path).resolve().relative_to(top).as_posix()
+            name = one_form(on_disk(root, path).resolve().relative_to(top).as_posix())
         except (OSError, ValueError, RuntimeError):
             continue
         if name in known:
@@ -153,7 +174,7 @@ def _unescape(found: re.Match[bytes]) -> bytes:
 
 
 def _text(name: bytes) -> str:
-    return name.decode("utf-8", "replace")
+    return one_form(name.decode("utf-8", "replace"))
 
 
 def _checked(root: Path, *arguments: str) -> bytes:

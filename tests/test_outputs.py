@@ -299,12 +299,6 @@ def test_ignored_changes_are_counted_beside_weak_lines():
     assert "1 missed change left out by --ignore" in markdown.render(*built)
 
 
-def test_weak_line_without_a_finding_is_not_nothing():
-    built = build({"a.js": {1: 1}}, stryker({"a.js": [(1, "NoCoverage")]}))
-    assert "did not test its changes on 1 covered line" in tasks.render(*built)
-    assert "1 line runs in tests" in markdown.render(*built)
-
-
 def test_markdown_names_the_base_of_a_diff():
     page = markdown.render(*build({"a.js": {1: 1}}, SURVIVOR, base="origin/x|y", changed={"a.js": {1}}))
     assert "Only lines changed since origin/x&#124;y" in page
@@ -358,6 +352,51 @@ def test_github_does_not_call_the_rest_weak():
     assert "line=1," in rows[0] and MARK not in rows[0] and all(MARK in row for row in rows[1:10])
 
 
-def test_github_mentions_weak_lines_without_a_finding():
-    page = github.render(*build({"a.js": {1: 1}}, stryker({"a.js": [(1, "NoCoverage")]})))
-    assert page.startswith("::notice") and "did not test its changes on 1 covered line" in page
+@pytest.mark.parametrize("module", ALL)
+@pytest.mark.parametrize("beside", ["Killed", None])
+def test_a_weak_line_that_no_test_reaches_completely_is_named(module, beside):
+    """StrykerJS says NoCoverage for the second half of "a && b" on a line that does run."""
+    on_line = [(3, "NoCoverage"), (3, "NoCoverage")] + ([(3, beside)] if beside else [])
+    built = build({"src/a.js": {3: 1}}, stryker({"src/a.js": on_line}))
+    assert built[0].totals.weak == 1
+    page = module.render(*built)
+    places = {
+        github: "file=src/a.js,line=3,", tasks: "file: src/a.js\nline: 3\n", markdown: "**src/a.js:3**",
+        text: "src/a.js:3: ", gitlab: '"begin": 3', sonar: '"startLine": 3', sarif: '"startLine": 3',
+    }
+    assert places[module] in page and "none of them reaches 2 changes on this line" in page
+    assert "no finding to show" not in page
+
+
+def test_unreached_changes_come_before_lines_without_coverage_data():
+    built = build({"a.js": {1: 1, 2: 1, 3: 0}}, stryker({"a.js": [
+        (1, "NoCoverage"), (2, "Survived"), (2, "NoCoverage"), (3, "NoCoverage"), (9, "Survived")
+    ]}))
+    rows = text.render(*built).splitlines()
+    assert [row.split(": ")[0] for row in rows] == ["a.js:2", "a.js:1", "a.js:9"]
+    ids = [one["fingerprint"] for one in json.loads(gitlab.render(*built))]
+    assert len(set(ids)) == 3
+
+
+@pytest.mark.parametrize("module", [github, sarif, gitlab, markdown, text])
+def test_paths_can_start_at_another_folder(module):
+    built = one(path="src/a.js")
+    assert "packages/web/src/a.js" in module.render(*built, folder="packages/web/")
+    assert "packages/web" not in module.render(*built)
+    assert "packages/web" not in module.render(*one(path="/app/a.js"), folder="packages/web/")
+
+
+def test_the_folder_in_front_is_escaped_too():
+    built = one(path="src/a.js")
+    assert "file=a%2Cb%3A c/src/a.js,line=1," in github.render(*built, folder="a,b: c/")
+    assert '"uri": "a%20b/src/a.js"' in sarif.render(*built, folder="a b/")
+
+
+def test_an_unreached_line_keeps_its_id_when_it_moves():
+    def ids(source, line):
+        document = json.loads(stryker({"a.js": [(line, "NoCoverage")]}))
+        document["files"]["a.js"]["source"] = source
+        page = gitlab.render(*build({"a.js": {line: 1}}, json.dumps(document)))
+        return [one["fingerprint"] for one in json.loads(page)]
+
+    assert ids("a && b;\n", 1) == ids("// new\na && b;\n", 2) != ids("a && c;\n", 1)

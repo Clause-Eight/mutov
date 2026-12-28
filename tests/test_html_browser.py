@@ -124,9 +124,9 @@ def test_reading_and_browsing_without_the_script(open_page):
     assert page.locator("button:visible, input:visible").count() == 0
     page.get_by_role("link", name="Missed changes").click()
     page.get_by_role("link", name="a.js:40").click()
-    assert page.locator("#f1").is_visible() and not page.locator("main").is_visible()
+    assert page.locator("#f1").is_visible() and not page.locator(".start").is_visible()
     page.get_by_role("link", name="src", exact=True).click()
-    assert page.locator("main").is_visible()
+    assert page.locator(".start").is_visible()
 
 
 def test_the_whole_file_can_be_unfolded_without_the_script(open_page):
@@ -147,3 +147,12 @@ def test_print_leaves_out_the_controls(open_page):
     page.emulate_media(media="print")
     assert page.locator("button:visible").count() == 0
     assert page.locator("#f1 .mutant:visible").count() == 3
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_controls_are_high_enough_to_hit(open_page, width):
+    """WCAG 2.2, 2.5.8: at least 24 by 24 pixels."""
+    page = open_page(page_of(FILES, SOURCES), "#f1", viewport={"width": width, "height": 800})
+    for control in page.locator("#f1 summary, #f1 .step").all():
+        box = control.bounding_box()
+        assert box["height"] >= 24 and box["width"] >= 24

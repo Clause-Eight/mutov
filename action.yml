@@ -42,7 +42,7 @@ inputs:
   min-covered-mutation:
     description: Fail below this covered mutation score, in percent.
   max-weak-lines:
-    description: Fail above this number of weak lines.
+    description: Fail above this number of lines with missed changes, weak or without coverage data.
   no-source:
     description: Leave source code out of the reports.
     default: "false"

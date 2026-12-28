@@ -1,0 +1,87 @@
+{
+    "exit_code_by_key": {
+        "booking.x_book__mutmut_1": 0,
+        "booking.x_book__mutmut_2": 0,
+        "booking.x_book__mutmut_3": 1,
+        "booking.x_book__mutmut_4": 1,
+        "booking.x_book__mutmut_5": 1,
+        "booking.x_book__mutmut_6": 1,
+        "booking.x_book__mutmut_7": 1,
+        "booking.x_book__mutmut_8": 1
+    },
+    "hash_by_function_name": {
+        "x_book": "e56c853d9f34"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "booking.x_book__mutmut_3": 0.040731,
+        "booking.x_book__mutmut_1": 0.051276,
+        "booking.x_book__mutmut_2": 0.051009,
+        "booking.x_book__mutmut_6": 0.051118,
+        "booking.x_book__mutmut_4": 0.053815,
+        "booking.x_book__mutmut_5": 0.054236,
+        "booking.x_book__mutmut_7": 0.033477,
+        "booking.x_book__mutmut_8": 0.035567
+    },
+    "estimated_durations_by_key": {
+        "booking.x_book__mutmut_1": 0.00019466699995973613,
+        "booking.x_book__mutmut_2": 0.00019466699995973613,
+        "booking.x_book__mutmut_3": 0.00019466699995973613,
+        "booking.x_book__mutmut_4": 0.00019466699995973613,
+        "booking.x_book__mutmut_5": 0.00019466699995973613,
+        "booking.x_book__mutmut_6": 0.00019466699995973613,
+        "booking.x_book__mutmut_7": 0.00019466699995973613,
+        "booking.x_book__mutmut_8": 0.00019466699995973613
+    },
+    "source_span_by_key": {
+        "booking.x_book__mutmut_1": [
+            11,
+            12,
+            11,
+            40
+        ],
+        "booking.x_book__mutmut_2": [
+            11,
+            15,
+            11,
+            40
+        ],
+        "booking.x_book__mutmut_3": [
+            12,
+            14,
+            12,
+            44
+        ],
+        "booking.x_book__mutmut_4": [
+            12,
+            25,
+            12,
+            43
+        ],
+        "booking.x_book__mutmut_5": [
+            12,
+            25,
+            12,
+            43
+        ],
+        "booking.x_book__mutmut_6": [
+            12,
+            25,
+            12,
+            43
+        ],
+        "booking.x_book__mutmut_7": [
+            13,
+            4,
+            13,
+            22
+        ],
+        "booking.x_book__mutmut_8": [
+            13,
+            4,
+            13,
+            22
+        ]
+    },
+    "removed_span_by_key": {}
+}

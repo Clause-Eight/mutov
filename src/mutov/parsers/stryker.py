@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from typing import Any
 
+from mutov.evidence import made_from
 from mutov.model import FileMutation, InputError, Mutant, MutationReport, Status
 from mutov.parsers import numbers
 from mutov.parsers.statuses import unknown_statuses
@@ -68,7 +69,10 @@ def _file(path: str, about: Any, tool: Any, unknown: Counter[str]) -> FileMutati
             unknown[status] += 1
         else:
             mutants.append(_mutant(path, index, mutant, tool))
-    return FileMutation(mutants, source if isinstance(source, str) else None)
+    # A file with mutants cannot be empty, so an empty source is a missing one.
+    if not isinstance(source, str) or not source:
+        return FileMutation(mutants)
+    return FileMutation(mutants, source, [made_from(source)])
 
 
 def _mutant(path: str, index: int, about: Any, tool: Any) -> Mutant:

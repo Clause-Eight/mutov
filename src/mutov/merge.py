@@ -8,6 +8,7 @@ from mutov.model import (
     FileCoverage, FileMutation, FileStatus, LineState, Mutant, Status,
 )
 from mutov.paths import Matches, is_absolute
+from mutov.words import count
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,9 @@ class Counts:
     timeouts: int = 0
     """Detected, but a time limit that is too short makes them of survivors."""
     unmeasured_survivors: int = 0
-    """Survived on lines without coverage data. Findings, but no weak lines."""
+    """Survived on lines without coverage data. Findings, but these lines have no state."""
+    unmeasured_lines: int = 0
+    """The lines of those. They count for --max-weak-lines."""
 
     def __add__(self, other: "Counts") -> "Counts":
         return Counts(*(getattr(self, f.name) + getattr(other, f.name) for f in fields(self)))
@@ -178,6 +181,10 @@ def merge_file(
         id(mutant) for mutant in counting
         if is_ignored and mutant.status.is_undetected and is_ignored(path, mutant)
     }
+    unmeasured = [
+        mutant.start_line for mutant in counting if mutant.status is Status.SURVIVED
+        and mutant.start_line and mutant.start_line not in hits and id(mutant) not in ignored
+    ]
     on_line: dict[int, list[Mutant]] = {}
     for mutant in counting:
         if id(mutant) in ignored:
@@ -212,10 +219,8 @@ def merge_file(
             ),
             ignored_mutants=len(ignored),
             timeouts=sum(1 for mutant in counting if mutant.status is Status.TIMEOUT),
-            unmeasured_survivors=sum(
-                1 for mutant in counting if mutant.status is Status.SURVIVED
-                and mutant.start_line and mutant.start_line not in hits and id(mutant) not in ignored
-            ),
+            unmeasured_survivors=len(unmeasured),
+            unmeasured_lines=len(set(unmeasured)),
         ),
     )
 
@@ -237,7 +242,7 @@ def _warnings(files: list[MergedFile]) -> list[str]:
     pending = sum(1 for f in files for m in f.mutants if m.status is Status.PENDING)
     if pending:
         warnings.append(
-            f"{pending} mutants are still Pending: the mutation run did not finish, or you chose only a "
+            f"{count(pending, 'mutant is still Pending', 'mutants are still Pending')}: the mutation run did not finish, or you chose only a "
             "part."
         )
     killed_unrun = missed_run = 0
@@ -249,8 +254,9 @@ def _warnings(files: list[MergedFile]) -> list[str]:
             missed_run += mutant.status is Status.NO_COVERAGE and bool(line_hits)
     if killed_unrun or missed_run:
         warnings.append(
-            f"The reports disagree: {killed_unrun} Killed mutants are on lines with no hits, and "
-            f"{missed_run} NoCoverage mutants are on lines with hits. A few are normal, when only "
+            f"The reports disagree: {count(killed_unrun, 'Killed mutant is', 'Killed mutants are')} on "
+            "lines with no hits, and "
+            f"{count(missed_run, 'NoCoverage mutant is', 'NoCoverage mutants are')} on lines with hits. A few are normal, when only "
             "part of a line runs. Many mean that the reports come from different commits or test "
             "sets."
         )

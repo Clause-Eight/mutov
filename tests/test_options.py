@@ -38,7 +38,7 @@ def project(tmp_path, monkeypatch, capsys):
     ("--min-covered-mutation=50%", 0, ""),
     ("--min-covered-mutation=51", 1, "The covered mutation score is 50.00% (1 of 2 mutants)"),
     ("--max-weak-lines=1", 0, ""),
-    ("--max-weak-lines=0", 1, "There are 1 weak lines, and at most 0 are allowed."),
+    ("--max-weak-lines=0", 1, "1 line with missed changes (1 weak, 0 without coverage data), the limit is 0."),
 ])
 def test_thresholds(run, option, code, words):
     result = run(HALF, MUTATION, option)
@@ -182,7 +182,7 @@ def test_ignore(run, tmp_path):
     assert "a.js:1" in before.out and "a.js:1" not in after.out and "a.js:3" in after.out
     assert after.report["totals"]["ignored_mutants"] == 3
     assert "left out by --ignore: 3" in after.err
-    assert "--ignore had no effect on 1 files" in after.err
+    assert "--ignore had no effect on 1 file," in after.err
     assert after.report["totals"]["mutation_score"] == before.report["totals"]["mutation_score"]
 
 
@@ -203,9 +203,10 @@ def test_several_reports(run, tmp_path):
     ]
 
 
-def test_output_for_programs_is_clean(run):
+def test_output_for_programs_is_clean(run, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # The root is the folder "root" in it.
     result = run(HALF, MUTATION, "--format", "text")
-    assert result.out.splitlines() == ["a.js:1: Tests still pass with this change: Any [Any]"]
+    assert result.out.splitlines() == ["root/a.js:1: Tests still pass with this change: Any [Any]"]
     assert "Line coverage" in result.err
 
 

@@ -16,6 +16,8 @@ def verdict(result: Result) -> str:
             f"The mutation tool did not test its changes on {_count(totals.weak, 'covered line')}, "
             "so there is no finding to show."
         )
+    elif totals.verified and totals.unmeasured_survivors:
+        text = "There are no weak lines among those with coverage data."
     elif totals.verified:
         text = f"No weak lines: the tests noticed every change that counts on {_count(totals.verified, line)}."
     elif totals.coverable_lines or totals.detected or totals.undetected:
@@ -26,15 +28,12 @@ def verdict(result: Result) -> str:
 
 
 def left_out(result: Result) -> list[str]:
-    """What the weak lines do not include. Never silent."""
+    """What the number of weak lines does not include. Never silent."""
     notes = []
     if ignored := result.totals.ignored_mutants:
         notes.append(f"{_count(ignored, 'missed change')} left out by --ignore.")
     if apart := result.totals.unmeasured_survivors:
-        notes.append(
-            f"{_count(apart, 'missed change')} on lines without coverage data. They count in the "
-            "scores, but not as weak lines."
-        )
+        notes.append(f"{_count(apart, 'missed change')} on lines without coverage data.")
     if across := result.missed_on_unchanged:
         notes.append(
             f"{_count(across, 'missed change')} not shown: the code reaches into changed lines, "

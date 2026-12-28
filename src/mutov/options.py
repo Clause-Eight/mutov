@@ -34,6 +34,7 @@ class Options:
     limits: Limits
     ignore: tuple[re.Pattern[str], ...]
     config_file: Path | None
+    warnings: tuple[str, ...] = ()
 
 
 def read(arguments: Sequence[str] | None) -> Options:
@@ -61,6 +62,9 @@ def read(arguments: Sequence[str] | None) -> Options:
         for key, value in vars(saved).items():
             if getattr(given, key) is None:
                 setattr(given, key, value)
+    limits = Limits(
+        given.min_coverage, given.min_mutation, given.min_covered_mutation, given.max_weak_lines
+    )
     return Options(
         coverage=tuple(given.coverage or ()),
         mutation=tuple(given.mutation or ()),
@@ -72,11 +76,34 @@ def read(arguments: Sequence[str] | None) -> Options:
         path_map=tuple(given.path_map or ()),
         with_source=not given.no_source,
         diff_base=given.diff_base,
-        limits=Limits(
-            given.min_coverage, given.min_mutation, given.min_covered_mutation, given.max_weak_lines
-        ),
+        limits=limits,
         ignore=tuple(given.ignore or ()),
         config_file=file,
+        # A package with settings and thresholds of its own does not miss the others.
+        warnings=(*_tiny_limits(limits), *(() if file and limits.any else _unused_settings(root))),
+    )
+
+
+def _tiny_limits(limits: Limits) -> list[str]:
+    return [
+        f"{name} {float(limit):g} means {float(limit):g}%, did you mean {float(limit * 100):g}?"
+        for name, limit in (
+            ("min-coverage", limits.min_coverage), ("min-mutation", limits.min_mutation),
+            ("min-covered-mutation", limits.min_covered_mutation),
+        )
+        if limit is not None and 0 < limit < 1
+    ]
+
+
+def _unused_settings(root: Path) -> tuple[str, ...]:
+    """Somebody who runs mutov for one package can think that the settings of the whole project
+    apply, such as its thresholds."""
+    other = config.find_near(root)
+    if other is None:
+        return ()
+    return (
+        f"The settings in {str(other)!r} were not used, also not its thresholds, because mutov reads "
+        f"them only from --root. Give them as options, or in {str(root / config.OWN_FILE)!r}.",
     )
 
 
@@ -128,7 +155,7 @@ def _add_options(parser: argparse.ArgumentParser) -> list[argparse.Action]:
         add("--min-mutation", type=_percent, metavar="PERCENT", help="fail below this mutation score"),
         add("--min-covered-mutation", type=_percent, metavar="PERCENT",
             help="fail below this mutation score on covered lines"),
-        add("--max-weak-lines", type=_count, metavar="NUMBER", help="fail above this many weak lines"),
+        add("--max-weak-lines", type=_count, metavar="NUMBER", help="fail above this many lines with missed changes"),
         add("--ignore", action="append", type=_pattern, metavar="PATTERN",
             help="leave surviving changes on source lines that match this regular expression out "
             "of findings and weak lines. The scores stay the same. Can be repeated"),

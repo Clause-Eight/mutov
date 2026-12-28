@@ -81,18 +81,20 @@ def test_stale_source_warns_but_line_endings_do_not(run, tmp_path):
     (tmp_path / "root" / "a.js").write_bytes(b"one\r\ntwo\r\n")
     document = json.loads(stryker({"a.js": []}))
     document["files"]["a.js"]["source"] = "one\ntwo\n"
-    assert "stale" not in run(lcov({"a.js": {1: 1}}), json.dumps(document)).err
+    assert "out of date" not in run(lcov({"a.js": {1: 1}}), json.dumps(document)).err
     document["files"]["a.js"]["source"] = "one\n"
-    assert "stale" in run(lcov({"a.js": {1: 1}}), json.dumps(document)).err
+    assert "out of date" in run(lcov({"a.js": {1: 1}}), json.dumps(document)).err
 
 
 def test_a_report_that_leaves_out_a_folder(run, tmp_path):
     """Found with a real Infection report: its paths start below src/."""
     (tmp_path / "root" / "src").mkdir(parents=True)
     (tmp_path / "root" / "src" / "a.js").write_text("changed")
+    mutation = stryker({"a.js": []}).replace('"source": ""', '"source": "old"')
+    assert '"old"' in mutation
     result = run(
-        lcov({"/app/src/a.js": {1: 1}}), stryker({"a.js": []}),
+        lcov({"/app/src/a.js": {1: 1}}), mutation,
         "--path-map", f"/app={tmp_path / 'root'}",
     )
     assert result.report["files"][0]["path"] == "src/a.js"
-    assert "stale" in result.err
+    assert "out of date" in result.err

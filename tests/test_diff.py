@@ -137,7 +137,7 @@ def test_command_looks_at_changed_lines_only(repo, run):
         coverage, mutation, "--diff-base", "main", "--min-coverage", "100", "--max-weak-lines", "0"
     )
     assert result.code == 1 and "weak" in result.err and "Line coverage is" not in result.err
-    assert "Changed since main: 1 files, 1 of them in the reports" in result.out
+    assert "Changed since main: 1 file, 1 of them in the reports" in result.out
     assert [file["path"] for file in result.report["files"]] == ["modified.js"]
     assert result.report["totals"]["coverable_lines"] == 1
     assert result.report["totals"]["undetected"] == 1
@@ -151,7 +151,7 @@ def test_nothing_changed_is_not_a_score(repo, run):
 def test_paths_that_git_does_not_know(repo, run):
     coverage = lcov({"/x/same.js": {1: 1}, "/x/gone.js": {1: 1}})
     result = run(coverage, stryker({"gone.js": []}), "--diff-base", "main")
-    assert result.code == 0 and "'gone.js', so their changed lines are unknown" in result.err
+    assert result.code == 0 and "'gone.js', so changed lines there are unknown" in result.err
     result = run(lcov({"gone.js": {1: 1}}), stryker({"gone.js": []}), "--diff-base", "main")
     assert result.code == 2 and "are unknown" in result.err
 

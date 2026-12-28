@@ -8,6 +8,7 @@ import json
 from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.paths import Matches
+from mutov.render.listed import listed
 from mutov.render.plain import sentence
 
 RULE = {
@@ -26,6 +27,7 @@ RULE = {
 
 
 def render(result: Result, matches: Matches, found: list[Finding]) -> str:
+    found = listed(result, found)
     issues = [_issue(finding) for finding in found]
     return json.dumps({"rules": [RULE], "issues": issues}, indent=2) + "\n"
 

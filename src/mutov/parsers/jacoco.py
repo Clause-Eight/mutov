@@ -31,7 +31,9 @@ def parse(data: bytes | str) -> CoverageReport:
     for path, by_group in found.items():
         for group, coverage in by_group.items():
             # Two modules can have a file with the same package and name.
-            report.files[f"{group}/{path}" if len(by_group) > 1 and group else path] = coverage
+            name = f"{group}/{path}" if len(by_group) > 1 and group else path
+            report.files[name] = coverage
+            report.modules[name] = path, group.rpartition("/")[2]
     return report
 
 

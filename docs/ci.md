@@ -188,4 +188,8 @@ repos:
         args: [--diff-base=origin/main, --max-weak-lines=0]
 ```
 
-Then `pre-commit install --hook-type pre-push`. The hook reads the reports you made last and does not run your tests.
+Then `pre-commit install --hook-type pre-push`.
+
+The hook does not run your tests. It reads the reports you made last, so before you push, run your tests with coverage and then the mutation tool.
+
+If you forget, the hook stops the push only when mutov can see that the reports are old. With PIT it often cannot: change `-` to `+` in a Java line, and the old result still counts. [What mutov can see](how-it-works.md#old-reports). So keep the check in CI too, where the reports are always new.

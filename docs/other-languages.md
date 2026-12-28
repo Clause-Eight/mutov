@@ -40,17 +40,17 @@ You have two choices:
     "schemaVersion": "2",
     "thresholds": { "high": 80, "low": 60 },
     "files": {
-      "src/shipping.rb": {
+      "src/booking.rb": {
         "language": "ruby",
-        "source": "def shipping_cost(total)\n  total >= 50 ? 0 : 5\nend\n",
+        "source": "def book(show, seats)\n  raise \"Not enough seats\" if seats > show.capacity - show.sold\n  show.sold += seats\nend\n",
         "mutants": [
           {
             "id": "1",
-            "mutatorName": "EqualityOperator",
-            "replacement": ">",
+            "mutatorName": "ArithmeticOperator",
+            "replacement": "show.capacity + show.sold",
             "location": {
-              "start": { "line": 2, "column": 9 },
-              "end": { "line": 2, "column": 11 }
+              "start": { "line": 2, "column": 39 },
+              "end": { "line": 2, "column": 64 }
             },
             "status": "Survived"
           }

@@ -29,6 +29,29 @@ def load(root: Path) -> tuple[Path, dict[str, Any]] | None:
     return shared, section
 
 
+def find_near(root: Path) -> Path | None:
+    """A file with settings in the working folder, or above the root up to the top of its git
+    repository."""
+    here, folder = Path.cwd().resolve(), root.resolve()
+    above = [folder, *folder.parents]
+    top = next((place for place in above if (place / ".git").exists()), folder)
+    for place in [here, *above[1 : above.index(top) + 1]]:
+        if place != folder and (file := _settings_in(place)):
+            return file
+    return None
+
+
+def _settings_in(folder: Path) -> Path | None:
+    own, shared = folder / OWN_FILE, folder / SHARED_FILE
+    if own.is_file():
+        return own
+    try:
+        tool = _read(shared).get("tool") if shared.is_file() else None
+    except InputError:
+        return None  # Not a file that this run needs.
+    return shared if isinstance(tool, dict) and "mutov" in tool else None
+
+
 def _read(path: Path) -> dict[str, Any]:
     try:
         return tomllib.loads(path.read_text(encoding="utf-8-sig"))

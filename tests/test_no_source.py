@@ -21,11 +21,11 @@ def marked_report():
 
 
 def everything(run, tmp_path, *extra):
-    # Another version of the file under the root also makes the warning about a stale report.
+    # Another version of the file under the root also makes the warning about reports that are out of date.
     (tmp_path / "root").mkdir()
     (tmp_path / "root" / "a.js").write_text(SOURCE + "// SOURCEMARK\n")
     result = run(*marked_report(), "--format", ",".join([*FILES, *SCREEN]), *extra)
-    assert result.code == 1 and "stale" in result.err
+    assert result.code == 1 and "out of date" in result.err
     texts = {file.name: file.read_text() for file in (tmp_path / "out").iterdir()}
     assert texts.keys() == {name for _, name in FILES.values()}
     return texts | {"stdout": result.out, "stderr": result.err}

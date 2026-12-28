@@ -226,6 +226,19 @@ def _contrast(one, other):
     return (light + 0.05) / (dark + 0.05)
 
 
+def test_every_view_is_in_the_one_main_landmark():
+    page = page_of({"src/a.js": ({1: 1}, [mutant(1)]), "lib/b.js": ({1: 1}, [])})
+    assert page.count("<main>") == page.count("</main>") == 1
+    inside = page.split("<main>")[1].split("</main>")[0]
+    assert inside.count('<section class="view"') == page.count('<section class="view"') == 6
+    assert "<nav" not in page.split("<main>")[0] and "<footer" in page.split("</main>")[1]
+
+
+def test_no_table_header_is_empty():
+    page = page_of({"src/a.js": ({1: 1}, [mutant(1), mutant(2)])}, {"src/a.js": "a\nb"})
+    assert "<th" in view(page, "f1") and not re.search(r"<th\b[^>]*></th>", page)
+
+
 ROWS = ("bg", "high", "medium", "low", "none")
 
 

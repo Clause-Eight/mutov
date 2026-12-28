@@ -57,7 +57,9 @@ def test_a_changed_line_that_is_not_measured(repo, run):  # noqa: F811
     document = json.loads(MUTATION)
     document["files"]["same.js"]["source"] = (repo.path / "same.js").read_text()
     result = run(COVERAGE, json.dumps(document), SINCE, *ALL)
-    assert result.code == 0 and SAID in result.err
+    assert result.code == 0 and SAID not in result.err
+    assert "not on a measured line: 'same.js'. The thresholds were not applied." in result.err
+    assert "Otherwise the reports are old: run your tests and the mutation tool again." in result.err
 
 
 def test_without_a_base_nothing_changes(docs, run):
@@ -136,7 +138,7 @@ def test_one_mutation_report_without_mutants_gets_a_warning(run, tmp_path, limit
     (tmp_path / "types.json").write_text(stryker({}))
     good = lcov({"same.js": {1: 1}}), stryker({"same.js": [(1, "Killed")]})
     result = run(*good, "--mutation", str(tmp_path / "types.json"), limit)
-    assert result.code == 0 and "1 of the 2 mutation reports have no mutants" in result.err
+    assert result.code == 0 and "1 of the 2 mutation reports has no mutants" in result.err
     assert "types.json" in result.err
 
 
@@ -183,7 +185,7 @@ def test_reports_that_are_older_than_the_change(repo, run):  # noqa: F811
     document["files"]["same.js"]["source"] = old
     (repo.path / "same.js").write_text(old + "new code\n")
     result = run(COVERAGE, json.dumps(document), SINCE, *PERCENT)
-    assert result.code == 1 and "stale" in result.err and "not applied" not in result.err
+    assert result.code == 1 and "out of date" in result.err and "not applied" not in result.err
 
 
 def test_a_missed_change_that_reaches_into_a_changed_line(repo, run):  # noqa: F811
@@ -203,7 +205,7 @@ def test_files_that_git_ignores_keep_their_warning_and_code(docs, run):
     docs.write(".gitignore", ["gen/"])
     docs.write("gen/a.js", ["a"])
     result = run(*reports("same.js", "gen/a.js"), SINCE, *ALL)
-    assert result.code == 0 and SAID in result.err and "'gen/a.js', so their" in result.err
+    assert result.code == 0 and SAID in result.err and "'gen/a.js', so changed lines there" in result.err
     result = run(*reports("gen/a.js"), SINCE, *ALL)
     assert result.code == 2 and "not applied" not in result.err
 

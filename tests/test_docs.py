@@ -34,4 +34,7 @@ def test_every_message_in_troubleshooting_exists():
     printed = _printed()
     quoted = _quoted()
     assert len(quoted) > 25
-    assert [message for message in quoted if message not in printed] == []
+    assert [
+        # In a message that begins with a number, the words come from count().
+        message for message in quoted if message.removeprefix("... ") not in printed
+    ] == []

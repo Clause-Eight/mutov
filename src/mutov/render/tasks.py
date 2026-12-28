@@ -6,6 +6,7 @@ from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.model import Mutant, Status
 from mutov.paths import Matches
+from mutov.render.listed import listed
 from mutov.render.plain import by_line, plain, sentence
 from mutov.render.verdict import verdict
 
@@ -49,6 +50,7 @@ last.
 
 
 def render(result: Result, matches: Matches, found: list[Finding]) -> str:
+    found = listed(result, found)
     lines = by_line(found)
     mutants = {file.path: file.mutants for file in result.files}
     parts = [INTRO]
@@ -62,7 +64,8 @@ def render(result: Result, matches: Matches, found: list[Finding]) -> str:
     for number, (path, line, on_line) in enumerate(lines[:MOST], 1):
         survived = [
             mutant for mutant in mutants.get(path, [])
-            if mutant.start_line == line and mutant.status is Status.SURVIVED
+            if mutant.start_line == line
+            and mutant.status in (Status.SURVIVED, Status.NO_COVERAGE)
         ]
         parts.append(_task(number, path, line, on_line, survived))
     return "\n".join(parts)

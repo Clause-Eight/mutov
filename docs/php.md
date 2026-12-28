@@ -5,11 +5,14 @@ You need a coverage report from PHPUnit and an HTML report from [Infection](http
 PHPUnit needs a coverage driver: [PCOV](https://github.com/krakjoe/pcov) or [Xdebug](https://xdebug.org/docs/code_coverage).
 
 ```sh
+composer config allow-plugins.infection/extension-installer true
 composer require --dev infection/infection
 vendor/bin/phpunit --coverage-cobertura build/logs/cobertura.xml
 vendor/bin/infection --logger-html=build/infection.html
 mutov
 ```
+
+The first line allows Composer to run Infection's own plugin, which registers Infection extensions that you install.
 
 | Report | Default place |
 |---|---|
@@ -54,7 +57,7 @@ mutov prints the number of timeouts. If there are many, raise the limit in `infe
 Mutate only one file or folder:
 
 ```sh
-vendor/bin/infection --filter=src/Shipping.php --logger-html=build/infection.html
+vendor/bin/infection --filter=src/Show.php --logger-html=build/infection.html
 ```
 
 A complete sample is in [examples/php](../examples/php).

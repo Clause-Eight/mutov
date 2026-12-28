@@ -94,16 +94,19 @@ def test_one_report_of_each_kind_with_an_unclear_path(project):
         "in/c.info": lcov({"src/index.js": {1: 1}}),
         "in/m.json": stryker({"src/index.js": [(1, "Survived")]}),
     })
-    assert code == 0 and list(files) == ["src/index.js"]
+    assert code == 0 and list(files) == [
+        "src/index.js (coverage, unclear place)", "src/index.js (mutation, unclear place)"
+    ]
     assert "warning" in errors and "'packages/b/src/index.js'" in errors
 
 
 def test_an_unclear_path_is_not_joined_with_a_known_one(project):
-    code, _, errors = project(PACKAGES | {
+    code, files, errors = project(PACKAGES | {
         "packages/a/c.info": lcov({"src/index.js": {1: 1}}),
         "in/m.json": stryker({"src/index.js": [(1, "Killed")]}),
     })
-    assert code == 2 and "'packages/b/src/index.js'" in errors
+    assert code == 0 and "'packages/b/src/index.js'" in errors
+    assert files["packages/a/src/index.js"]["status"] == "not mutated"
 
 
 def test_equal_names_without_any_source_get_a_warning(project):
@@ -157,14 +160,32 @@ def test_two_files_that_exist_in_two_coverage_reports(project):
     assert files["src/index.js"]["metrics"]["line_coverage"] == 1
 
 
-def test_one_folder_for_a_whole_report(project):
+def test_a_folder_that_explains_the_most_is_not_certain(project):
     paths = ["src/index.js", "src/only.js"]
     _, files, errors = project({
         "src/index.js": "root\n", "packages/a/src/index.js": "a\n", "packages/a/src/only.js": "a\n",
         "in/c.info": lcov({path: {1: 1} for path in paths}), "in/m.json": stryker({p: [] for p in paths}),
     })
-    assert list(files) == ["packages/a/src/index.js", "packages/a/src/only.js"]
-    assert "warning" in errors and "used that folder" in errors
+    assert not {"src/index.js", "packages/a/src/index.js"} & set(files)
+    assert "could be one of several files" in errors
+
+
+def test_a_report_that_leaves_out_the_source_folder(project):
+    """Found with a real Infection report: src/A.php and src/Contract/A.php are both in it."""
+    names = ["A.php", "Contract/A.php", "B.php"]
+    _, files, errors = project({f"src/{name}": "x\n" for name in names} | {
+        "c.info": lcov({f"/app/src/{name}": {1: 1} for name in names}),
+        "m.json": stryker({name: [(1, "Killed")] for name in names}),
+    })
+    assert set(files) == {f"src/{name}" for name in names} and "could" not in errors
+    assert all(states(file) == ["verified"] for file in files.values())
+
+
+def test_a_folder_with_most_of_the_paths(project):
+    files = {f"{home}/{name}.js": "x\n" for home, names in (("a", "123"), ("b", "14")) for name in names}
+    paths = [f"{name}.js" for name in "1234"]
+    _, found, _ = project(files | {"c.info": lcov({p: {1: 1} for p in paths}), "m.json": stryker({})})
+    assert set(found) == {"1.js (coverage, unclear place)", "a/2.js", "a/3.js", "b/4.js"}
 
 
 def test_a_name_that_exists_is_better_than_a_longer_one(project):
@@ -184,7 +205,7 @@ def test_cobertura_with_the_same_file_in_two_source_folders(project):
     _, files, errors = project({
         "one/a.py": "1\n", "two/a.py": "2\n", "c.xml": cobertura, "m.json": stryker({}),
     })
-    assert list(files) == ["a.py"] and "'one/a.py'" in errors and "'two/a.py'" in errors
+    assert list(files) == ["a.py (coverage, unclear place)"] and "'one/a.py'" in errors and "'two/a.py'" in errors
 
 
 @pytest.mark.parametrize("first, second, score", [

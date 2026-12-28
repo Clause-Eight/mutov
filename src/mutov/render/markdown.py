@@ -7,6 +7,7 @@ from mutov.findings import Finding
 from mutov.merge import MergedFile, Result
 from mutov.paths import Matches
 from mutov.render import percent
+from mutov.render.listed import listed
 from mutov.render.plain import by_line, plain, sentence
 from mutov.render.verdict import left_out, verdict
 
@@ -17,7 +18,11 @@ MOST_CHARACTERS = 30_000
 """GitHub takes 65,536 in a comment and Bitbucket 32,768."""
 
 
-def render(result: Result, matches: Matches, found: Sequence[Finding]) -> str:
+def render(
+    result: Result, matches: Matches, found: Sequence[Finding], folder: str = ""
+) -> str:
+    """folder: goes in front of the paths, and ends with "/"."""
+    found = listed(result, found, folder)
     totals = result.totals
     parts = [
         [
@@ -36,7 +41,7 @@ def render(result: Result, matches: Matches, found: Sequence[Finding]) -> str:
             *([] if not totals.weak else left_out(result)),
         ],
         _changes(found),
-        _files(result, has_changes=bool(found)),
+        _files(result, folder, has_changes=bool(found)),
         _warnings(result),
         [
             "",
@@ -79,7 +84,7 @@ def _changes(found: Sequence[Finding]) -> list[str]:
     return [*rows, "", order]
 
 
-def _files(result: Result, has_changes: bool) -> list[str]:
+def _files(result: Result, folder: str, has_changes: bool) -> list[str]:
     weakest = most_weak(result)
     if not weakest or (len(weakest) == 1 and has_changes):
         return []
@@ -91,7 +96,7 @@ def _files(result: Result, has_changes: bool) -> list[str]:
         "|---|---|---|---|",
     ]
     return rows + [
-        f"| {_escape(file.path)} | {file.counts.weak} "
+        f"| {_escape(folder + file.path)} | {file.counts.weak} "
         f"| {percent(file.counts.line_coverage)} | {percent(file.counts.mutation_score)} |"
         for file in weakest[:FILES]
     ]

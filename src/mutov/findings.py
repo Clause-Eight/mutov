@@ -29,8 +29,8 @@ class Finding:
     id: str
     """Stays the same when other lines of the file move."""
     has_coverage_data: bool = True
-    """False: the coverage report does not have this line. It is not a weak line, and does not
-    count for --max-weak-lines."""
+    """False: the coverage report does not have this line, so it is not called weak. It counts for
+    --max-weak-lines all the same."""
 
 
 def findings(

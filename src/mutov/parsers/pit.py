@@ -3,6 +3,7 @@ and mutates bytecode, so there is no replacement code, only a description."""
 
 from collections import Counter
 
+from mutov.evidence import declared_before
 from mutov.model import FileMutation, InputError, Mutant, MutationReport, Status
 from mutov.parsers import numbers
 from mutov.parsers.statuses import unknown_statuses
@@ -25,6 +26,7 @@ STATUSES = {
 def parse(data: bytes | str) -> MutationReport:
     report = MutationReport()
     unknown: Counter[str] = Counter()
+    methods: dict[str, set[tuple[str, int]]] = {}
     about: dict[str, str] = {}
     for event in events(data):
         if event.is_start:
@@ -36,8 +38,14 @@ def parse(data: bytes | str) -> MutationReport:
                 continue
             mutant = _mutant(about)
             report.files.setdefault(mutant.file, FileMutation()).mutants.append(mutant)
+            if mutant.start_line:
+                place = about.get("mutatedMethod", ""), mutant.start_line
+                methods.setdefault(mutant.file, set()).add(place)
         else:
             about[event.name] = event.text.strip()
+    for path, places in methods.items():
+        report.files[path].fits.append(declared_before(places))
+    report.modules = {path: (path, "") for path in report.files}
     report.warnings += unknown_statuses(unknown)
     return report
 
