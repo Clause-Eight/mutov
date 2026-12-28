@@ -1,0 +1,57 @@
+SF:src/shop/__init__.py
+end_of_record
+SF:src/shop/cart.py
+DA:3,1
+DA:4,1
+DA:6,1
+DA:9,1
+DA:10,1
+DA:11,1
+DA:12,1
+DA:13,1
+DA:15,1
+DA:16,1
+DA:19,1
+DA:20,1
+DA:21,1
+DA:22,1
+DA:24,1
+DA:25,1
+DA:26,1
+DA:27,1
+DA:28,1
+DA:30,1
+DA:31,1
+DA:34,1
+DA:38,1
+DA:39,1
+DA:43,1
+DA:46,1
+DA:47,1
+DA:50,1
+DA:51,0
+LF:29
+LH:28
+FN:16,16,Item.total
+FNDA:1,Item.total
+FN:21,22,Cart.__init__
+FNDA:1,Cart.__init__
+FN:25,28,Cart.add
+FNDA:1,Cart.add
+FN:31,31,Cart.total
+FNDA:1,Cart.total
+FN:38,43,discount
+FNDA:1,discount
+FN:47,47,label
+FNDA:1,label
+FN:51,51,never_called
+FNDA:0,never_called
+FNF:7
+FNH:6
+BRDA:25,0,jump to line 26,1
+BRDA:25,0,jump to line 27,1
+BRDA:38,0,jump to line 39,1
+BRDA:38,0,jump to line 43,1
+BRF:4
+BRH:4
+end_of_record

@@ -1,23 +1,64 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "covmut"
-version = "0.1.0"
-description = "Merge code coverage and mutation results into one line-level report"
+name = "mutov"
+dynamic = ["version"]
+description = "Shows which lines run in your tests but are not really checked, by joining coverage and mutation testing reports"
+readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Clause Eight" }]
+keywords = [
+    "clover", "cobertura", "code-coverage", "infection", "jacoco", "lcov", "mutation-testing",
+    "mutmut", "pitest", "stryker", "testing",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/Clause-Eight/mutov"
+Documentation = "https://github.com/Clause-Eight/mutov/tree/main/docs"
+Changelog = "https://github.com/Clause-Eight/mutov/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Clause-Eight/mutov/issues"
+
 [project.scripts]
-covmut = "covmut.cli:main"
+mutov = "mutov.cli:main"
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["mypy", "pytest"]
+
+[tool.hatch.version]
+path = "src/mutov/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/covmut"]
+packages = ["src/mutov"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.11"
+strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+norecursedirs = ["fixtures"]

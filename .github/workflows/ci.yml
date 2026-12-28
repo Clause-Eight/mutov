@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Tests on every supported Python
+        run: |
+          for version in 3.11 3.12 3.13 3.14; do
+            echo "::group::Python $version"
+            uv run --isolated --python "$version" pytest -q
+            echo "::endgroup::"
+          done
+      - name: Types
+        run: uv run --isolated --with mypy==2.5.0 mypy --strict src
+      - name: The wheel works on its own
+        run: |
+          uv build
+          uvx --from ./dist/*.whl mutov --version
+      - name: The action works
+        id: mutov
+        uses: ./
+        with:
+          coverage: tests/fixtures/golden.lcov
+          mutation: tests/fixtures/golden.json
+          max-weak-lines: 1
+          annotations: false
+          comment: false
+      - name: The action gave its outputs
+        run: test "$WEAK" = 1 && test -s "$SARIF"
+        env:
+          WEAK: ${{ steps.mutov.outputs.weak-lines }}
+          SARIF: ${{ steps.mutov.outputs.sarif }}

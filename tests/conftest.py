@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from covmut.cli import main
+from mutov.cli import main
 
 
 def lcov(files):
@@ -46,7 +46,7 @@ def stryker(files):
 
 @pytest.fixture
 def run(tmp_path, capsys):
-    """Runs covmut on report texts and returns exit code, printed text and the JSON report."""
+    """Runs mutov on report texts and returns exit code, printed text and the JSON report."""
 
     def go(coverage, mutation, *extra):
         (tmp_path / "c.lcov").write_text(coverage)
@@ -59,14 +59,14 @@ def run(tmp_path, capsys):
              "--root", str(root), "--out-dir", str(out), *extra]
         )
         printed = capsys.readouterr()
-        report = out / "covmut.json"
+        report = out / "mutov.json"
         return SimpleNamespace(
             code=code,
             out=printed.out,
             err=printed.err,
             text=report.read_text() if report.exists() else None,
-            html=(out / "covmut.html").read_text() if report.exists() else None,
-            md=(out / "covmut.md").read_text() if report.exists() else None,
+            html=(out / "mutov.html").read_text() if (out / "mutov.html").exists() else None,
+            md=(out / "mutov.md").read_text() if (out / "mutov.md").exists() else None,
             report=json.loads(report.read_text()) if report.exists() else None,
         )
 

@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mutov.json",
+  "description": "The JSON report of mutov 1. New fields can appear in any 1.x release.",
+  "type": "object",
+  "required": [
+    "totals",
+    "matching",
+    "warnings",
+    "files"
+  ],
+  "properties": {
+    "totals": {
+      "$ref": "#/$defs/metrics"
+    },
+    "matching": {
+      "type": "object",
+      "required": [
+        "matched",
+        "coverage_only",
+        "mutation_only"
+      ],
+      "properties": {
+        "matched": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage_only": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mutation_only": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "Number of files."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/file"
+      }
+    }
+  },
+  "$defs": {
+    "metrics": {
+      "type": "object",
+      "required": [
+        "line_coverage",
+        "mutation_score",
+        "covered_mutation_score",
+        "covered_lines",
+        "coverable_lines",
+        "covered_branches",
+        "branches",
+        "detected",
+        "undetected",
+        "survived",
+        "line_states",
+        "unmapped_mutants",
+        "ignored_mutants"
+      ],
+      "properties": {
+        "line_coverage": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "covered_lines / coverable_lines. From 0 to 1, or null when there is nothing to count."
+        },
+        "mutation_score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "detected / (detected + undetected). From 0 to 1, or null when there is nothing to count."
+        },
+        "covered_mutation_score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "detected / (detected + survived). From 0 to 1, or null when there is nothing to count."
+        },
+        "covered_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lines that tests ran."
+        },
+        "coverable_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lines that can run."
+        },
+        "covered_branches": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Branches that tests took."
+        },
+        "branches": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Branches in the coverage report. 0 if it has none."
+        },
+        "detected": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Mutants with the status Killed or Timeout."
+        },
+        "undetected": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Mutants with the status Survived or NoCoverage."
+        },
+        "survived": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Mutants with the status Survived."
+        },
+        "line_states": {
+          "type": "object",
+          "required": [
+            "uncovered",
+            "weak",
+            "verified",
+            "unjudged"
+          ],
+          "properties": {
+            "uncovered": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "weak": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "verified": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unjudged": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "Number of lines in each state."
+        },
+        "unmapped_mutants": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Counted mutants that start on a line that is not coverable."
+        },
+        "ignored_mutants": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Undetected mutants left out by --ignore. They still count in the scores."
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "path",
+        "status",
+        "metrics",
+        "lines",
+        "mutants"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "matched",
+            "not mutated",
+            "no coverage data"
+          ]
+        },
+        "metrics": {
+          "$ref": "#/$defs/metrics"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "line",
+              "hits",
+              "state"
+            ],
+            "properties": {
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hits": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Times that tests ran the line."
+              },
+              "state": {
+                "enum": [
+                  "uncovered",
+                  "weak",
+                  "verified",
+                  "unjudged"
+                ]
+              }
+            }
+          }
+        },
+        "mutants": {
+          "type": "array",
+          "description": "Without those left out by --ignore.",
+          "items": {
+            "$ref": "#/$defs/mutant"
+          }
+        }
+      }
+    },
+    "mutant": {
+      "type": "object",
+      "required": [
+        "id",
+        "start_line",
+        "end_line",
+        "mutator",
+        "replacement",
+        "status",
+        "description"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The mutation tool's own id."
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Starts at 1. 0 if the line is not known."
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mutator": {
+          "type": "string"
+        },
+        "replacement": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The changed code, if the report has it."
+        },
+        "status": {
+          "enum": [
+            "Killed",
+            "Timeout",
+            "Survived",
+            "NoCoverage",
+            "CompileError",
+            "RuntimeError",
+            "Ignored",
+            "Pending"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The mutation tool's own text."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,166 @@
+{
+    "exit_code_by_key": {
+        "shop.shipping.x_shipping_cost__mutmut_1": 1,
+        "shop.shipping.x_shipping_cost__mutmut_2": 1,
+        "shop.shipping.x_shipping_cost__mutmut_3": 1,
+        "shop.shipping.x_shipping_cost__mutmut_4": 1,
+        "shop.shipping.x_shipping_cost__mutmut_5": 1,
+        "shop.shipping.x_shipping_cost__mutmut_6": 1,
+        "shop.shipping.x_shipping_cost__mutmut_7": 1,
+        "shop.shipping.x_shipping_cost__mutmut_8": 1,
+        "shop.shipping.x_shipping_cost__mutmut_9": 1,
+        "shop.shipping.x_shipping_cost__mutmut_10": 1,
+        "shop.shipping.x_shipping_cost__mutmut_11": 0,
+        "shop.shipping.x_shipping_cost__mutmut_12": 1,
+        "shop.shipping.x_shipping_cost__mutmut_13": 1,
+        "shop.shipping.x_shipping_cost__mutmut_14": 1,
+        "shop.shipping.x_shipping_cost__mutmut_15": 1,
+        "shop.shipping.x_shipping_cost__mutmut_16": 1
+    },
+    "hash_by_function_name": {
+        "x_shipping_cost": "65ba2551eb22"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "shop.shipping.x_shipping_cost__mutmut_1": 0.027442,
+        "shop.shipping.x_shipping_cost__mutmut_3": 0.029142,
+        "shop.shipping.x_shipping_cost__mutmut_7": 0.027995,
+        "shop.shipping.x_shipping_cost__mutmut_11": 0.025831,
+        "shop.shipping.x_shipping_cost__mutmut_5": 0.033542,
+        "shop.shipping.x_shipping_cost__mutmut_8": 0.031257,
+        "shop.shipping.x_shipping_cost__mutmut_9": 0.031833,
+        "shop.shipping.x_shipping_cost__mutmut_2": 0.038685,
+        "shop.shipping.x_shipping_cost__mutmut_4": 0.0378,
+        "shop.shipping.x_shipping_cost__mutmut_6": 0.036192,
+        "shop.shipping.x_shipping_cost__mutmut_12": 0.033805,
+        "shop.shipping.x_shipping_cost__mutmut_10": 0.037326,
+        "shop.shipping.x_shipping_cost__mutmut_14": 0.021808,
+        "shop.shipping.x_shipping_cost__mutmut_13": 0.027684,
+        "shop.shipping.x_shipping_cost__mutmut_15": 0.023824,
+        "shop.shipping.x_shipping_cost__mutmut_16": 0.022025
+    },
+    "estimated_durations_by_key": {
+        "shop.shipping.x_shipping_cost__mutmut_1": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_2": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_3": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_4": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_5": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_6": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_7": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_8": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_9": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_10": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_11": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_12": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_13": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_14": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_15": 0.00024274899988085963,
+        "shop.shipping.x_shipping_cost__mutmut_16": 0.00024274899988085963
+    },
+    "source_span_by_key": {
+        "shop.shipping.x_shipping_cost__mutmut_1": [
+            4,
+            33,
+            4,
+            38
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_2": [
+            5,
+            12,
+            5,
+            16
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_3": [
+            5,
+            15,
+            5,
+            16
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_4": [
+            6,
+            14,
+            6,
+            54
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_5": [
+            6,
+            25,
+            6,
+            53
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_6": [
+            6,
+            25,
+            6,
+            53
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_7": [
+            7,
+            4,
+            7,
+            45
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_8": [
+            7,
+            15,
+            7,
+            45
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_9": [
+            7,
+            15,
+            7,
+            45
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_10": [
+            7,
+            15,
+            7,
+            16
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_11": [
+            7,
+            25,
+            7,
+            38
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_12": [
+            7,
+            44,
+            7,
+            45
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_13": [
+            8,
+            11,
+            8,
+            49
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_14": [
+            8,
+            11,
+            8,
+            49
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_15": [
+            8,
+            11,
+            8,
+            24
+        ],
+        "shop.shipping.x_shipping_cost__mutmut_16": [
+            8,
+            22,
+            8,
+            24
+        ]
+    },
+    "removed_span_by_key": {
+        "shop.shipping.x_shipping_cost__mutmut_7": [
+            7,
+            15,
+            7,
+            45
+        ]
+    }
+}

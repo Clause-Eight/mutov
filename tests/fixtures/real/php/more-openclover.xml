@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage clover="12.5.11" generated="1798468421">
+  <project timestamp="1798468421" name="OpenClover Coverage">
+    <metrics files="3" loc="110" ncloc="109" classes="4" complexity="17" elements="47" coveredelements="24" conditionals="0" coveredconditionals="0" statements="36" coveredstatements="20" methods="11" coveredmethods="4"/>
+    <package name="Shop">
+      <metrics complexity="17" elements="47" coveredelements="24" conditionals="0" coveredconditionals="0" statements="36" coveredstatements="20" methods="11" coveredmethods="4"/>
+      <file name="Cart.php" path="/sample/src/Cart.php">
+        <metrics loc="52" ncloc="51" classes="1" complexity="8" elements="23" coveredelements="20" conditionals="0" coveredconditionals="0" statements="20" coveredstatements="18" methods="3" coveredmethods="2"/>
+        <class name="Cart">
+          <metrics complexity="7" elements="22" coveredelements="20" conditionals="0" coveredconditionals="0" statements="19" coveredstatements="18" methods="3" coveredmethods="2"/>
+        </class>
+        <line num="14" type="method" complexity="2" count="1" signature="add(string $name, Money $price): void" visibility="public"/>
+        <line num="16" type="stmt" count="1"/>
+        <line num="17" type="stmt" count="0"/>
+        <line num="19" type="stmt" count="1"/>
+        <line num="22" type="method" complexity="4" count="1" signature="total(bool $isMember): Money" visibility="public"/>
+        <line num="24" type="stmt" count="1"/>
+        <line num="25" type="stmt" count="1"/>
+        <line num="26" type="stmt" count="1"/>
+        <line num="27" type="stmt" count="1"/>
+        <line num="28" type="stmt" count="1"/>
+        <line num="29" type="stmt" count="1"/>
+        <line num="30" type="stmt" count="1"/>
+        <line num="31" type="stmt" count="1"/>
+        <line num="33" type="stmt" count="1"/>
+        <line num="34" type="stmt" count="1"/>
+        <line num="35" type="stmt" count="1"/>
+        <line num="36" type="stmt" count="1"/>
+        <line num="39" type="method" complexity="1" count="1" signature="names(): array" visibility="public"/>
+        <line num="41" type="stmt" count="1"/>
+        <line num="42" type="stmt" count="1"/>
+        <line num="43" type="stmt" count="1"/>
+        <line num="44" type="stmt" count="1"/>
+        <line num="50" type="stmt" count="0"/>
+      </file>
+      <file name="Money.php" path="/sample/src/Money.php">
+        <metrics loc="20" ncloc="20" classes="1" complexity="4" elements="8" coveredelements="4" conditionals="0" coveredconditionals="0" statements="4" coveredstatements="2" methods="4" coveredmethods="2"/>
+        <class name="Money">
+          <metrics complexity="4" elements="8" coveredelements="4" conditionals="0" coveredconditionals="0" statements="4" coveredstatements="2" methods="4" coveredmethods="2"/>
+        </class>
+        <line num="9" type="method" complexity="1" count="1" signature="__construct(int $amount, string $currency)" visibility="public"/>
+        <line num="11" type="method" complexity="1" count="1" signature="amount(): int" visibility="public"/>
+        <line num="13" type="method" complexity="1" count="0" signature="currency(): string" visibility="public"/>
+        <line num="15" type="stmt" count="0"/>
+        <line num="18" type="method" complexity="1" count="0" signature="unused(): int" visibility="public"/>
+      </file>
+      <file name="helpers.php" path="/sample/src/helpers.php">
+        <metrics loc="38" ncloc="38" classes="2" complexity="5" elements="16" coveredelements="0" conditionals="0" coveredconditionals="0" statements="12" coveredstatements="0" methods="4" coveredmethods="0"/>
+        <class name="Size">
+          <metrics complexity="2" elements="5" coveredelements="0" conditionals="0" coveredconditionals="0" statements="3" coveredstatements="0" methods="2" coveredmethods="0"/>
+        </class>
+        <class name="Named">
+          <metrics complexity="2" elements="4" coveredelements="0" conditionals="0" coveredconditionals="0" statements="2" coveredstatements="0" methods="2" coveredmethods="0"/>
+        </class>
+        <line num="7" type="stmt" count="0"/>
+        <line num="9" type="stmt" count="0"/>
+        <line num="10" type="stmt" count="0"/>
+        <line num="11" type="stmt" count="0"/>
+        <line num="12" type="stmt" count="0"/>
+        <line num="14" type="stmt" count="0"/>
+        <line num="20" type="method" complexity="1" count="0" signature="name(): string" visibility="public"/>
+        <line num="22" type="method" complexity="1" count="0" signature="empty(): void" visibility="public"/>
+        <line num="24" type="stmt" count="0"/>
+        <line num="31" type="method" complexity="1" count="0" signature="first(): self" visibility="public"/>
+        <line num="33" type="method" complexity="1" count="0" signature="both(): int" visibility="public"/>
+        <line num="34" type="stmt" count="0"/>
+        <line num="37" type="stmt" count="0"/>
+      </file>
+    </package>
+  </project>
+</coverage>

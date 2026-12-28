@@ -1,0 +1,40 @@
+# The first job is an example. Keep its "artifacts", and put your own commands in it.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH # gives merge requests something to compare with
+
+mutation tests:
+  stage: test
+  image: node:22
+  script:
+    - npm ci
+    - npx vitest run --coverage
+    - npx stryker run
+  artifacts:
+    paths:
+      - coverage/lcov.info
+      - reports/mutation/mutation.json
+
+mutov:
+  stage: test
+  needs: ["mutation tests"]
+  image:
+    name: ghcr.io/clause-eight/mutov:1
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: 0 # for --diff-base
+  script:
+    # All lines, because GitLab itself compares this report with the one of the target branch.
+    - mutov --format html,gitlab
+    # The limit is for the lines of the merge request only.
+    - |
+      if [ -n "$CI_MERGE_REQUEST_DIFF_BASE_SHA" ]; then
+        mutov --format text --diff-base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --max-weak-lines 0
+      fi
+  artifacts:
+    when: always
+    paths:
+      - mutov-report
+    reports:
+      codequality: mutov-report/mutov-codequality.json

@@ -1,0 +1,8 @@
+- id: mutov
+  name: mutov
+  description: Reads coverage and mutation reports that already exist, and checks the limits in mutov.toml. Does not run tests or mutants.
+  entry: mutov
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push, manual]

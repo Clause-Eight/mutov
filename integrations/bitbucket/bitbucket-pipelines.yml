@@ -1,0 +1,29 @@
+# The first step is an example. Keep its "artifacts", and put your own commands in it.
+# Copy report.py from this folder to ci/mutov-report.py in your repository.
+clone:
+  depth: full # for --diff-base
+
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          name: Mutation tests
+          image: node:22
+          script:
+            - npm ci
+            - npx vitest run --coverage
+            - npx stryker run
+          artifacts:
+            - coverage/lcov.info
+            - reports/mutation/mutation.json
+      - step:
+          name: mutov
+          image: ghcr.io/clause-eight/mutov:1
+          script:
+            - git fetch origin "+refs/heads/$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"
+            - code=0
+            - mutov --format json,html,gitlab,text --diff-base "origin/$BITBUCKET_PR_DESTINATION_BRANCH" --max-weak-lines 0 || code=$?
+            - if [ "$code" -lt 2 ]; then python -I ci/mutov-report.py mutov-report; fi
+            - exit "$code"
+          artifacts:
+            - mutov-report/**

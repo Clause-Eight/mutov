@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE coverage SYSTEM "http://cobertura.sourceforge.net/xml/coverage-04.dtd">
+<coverage line-rate="0.83333333333333" branch-rate="0" lines-covered="20" lines-valid="24" branches-covered="0" branches-valid="0" complexity="12" version="0.4" timestamp="1798468094">
+  <sources>
+    <source>/sample/src</source>
+  </sources>
+  <packages>
+    <package name="Cart.php" line-rate="0.9" branch-rate="0" complexity="8">
+      <classes>
+        <class name="Shop\Cart" filename="Cart.php" line-rate="0.94736842105263" branch-rate="0" complexity="7">
+          <methods>
+            <method name="add" signature="string $name, Money $price" line-rate="0.66666666666667" branch-rate="0" complexity="2">
+              <lines>
+                <line number="16" hits="1"/>
+                <line number="17" hits="0"/>
+                <line number="19" hits="1"/>
+              </lines>
+            </method>
+            <method name="total" signature="bool $isMember" line-rate="1" branch-rate="0" complexity="4">
+              <lines>
+                <line number="24" hits="1"/>
+                <line number="25" hits="1"/>
+                <line number="26" hits="1"/>
+                <line number="27" hits="1"/>
+                <line number="28" hits="1"/>
+                <line number="29" hits="1"/>
+                <line number="30" hits="1"/>
+                <line number="31" hits="1"/>
+                <line number="33" hits="1"/>
+                <line number="34" hits="1"/>
+                <line number="35" hits="1"/>
+                <line number="36" hits="1"/>
+              </lines>
+            </method>
+            <method name="names" signature="" line-rate="1" branch-rate="0" complexity="1">
+              <lines>
+                <line number="41" hits="1"/>
+                <line number="42" hits="1"/>
+                <line number="43" hits="1"/>
+                <line number="44" hits="1"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="16" hits="1"/>
+            <line number="17" hits="0"/>
+            <line number="19" hits="1"/>
+            <line number="24" hits="1"/>
+            <line number="25" hits="1"/>
+            <line number="26" hits="1"/>
+            <line number="27" hits="1"/>
+            <line number="28" hits="1"/>
+            <line number="29" hits="1"/>
+            <line number="30" hits="1"/>
+            <line number="31" hits="1"/>
+            <line number="33" hits="1"/>
+            <line number="34" hits="1"/>
+            <line number="35" hits="1"/>
+            <line number="36" hits="1"/>
+            <line number="41" hits="1"/>
+            <line number="42" hits="1"/>
+            <line number="43" hits="1"/>
+            <line number="44" hits="1"/>
+          </lines>
+        </class>
+        <class name="Cart.php" filename="Cart.php" line-rate="0" branch-rate="0" complexity="1">
+          <methods>
+            <method name="Shop\shout" signature="shout(string $text): string" line-rate="0" branch-rate="0" complexity="1">
+              <lines>
+                <line number="50" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="50" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Money.php" line-rate="0.5" branch-rate="0" complexity="4">
+      <classes>
+        <class name="Shop\Money" filename="Money.php" line-rate="0.5" branch-rate="0" complexity="4">
+          <methods>
+            <method name="__construct" signature="int $amount, string $currency" line-rate="1" branch-rate="0" complexity="1">
+              <lines>
+                <line number="9" hits="1"/>
+              </lines>
+            </method>
+            <method name="amount" signature="" line-rate="1" branch-rate="0" complexity="1">
+              <lines>
+                <line number="11" hits="1"/>
+              </lines>
+            </method>
+            <method name="currency" signature="" line-rate="0" branch-rate="0" complexity="1">
+              <lines>
+                <line number="15" hits="0"/>
+              </lines>
+            </method>
+            <method name="unused" signature="" line-rate="0" branch-rate="0" complexity="1">
+              <lines>
+                <line number="18" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="9" hits="1"/>
+            <line number="11" hits="1"/>
+            <line number="15" hits="0"/>
+            <line number="18" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>

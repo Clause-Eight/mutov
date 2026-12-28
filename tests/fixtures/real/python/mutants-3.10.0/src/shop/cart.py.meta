@@ -1,0 +1,334 @@
+{
+    "exit_code_by_key": {
+        "shop.cart.x\u01c1Item\u01c1total__mutmut_1": 1,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_1": 0,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_2": 0,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_3": 1,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_4": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_1": 1,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_2": 1,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_3": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_4": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_5": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_6": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_7": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_8": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_9": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_10": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_11": 0,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_12": 1,
+        "shop.cart.x\u01c1Cart\u01c1total__mutmut_1": 1,
+        "shop.cart.x_discount__mutmut_1": 1,
+        "shop.cart.x_discount__mutmut_2": 0,
+        "shop.cart.x_discount__mutmut_3": 0,
+        "shop.cart.x_discount__mutmut_4": 1,
+        "shop.cart.x_discount__mutmut_5": 1,
+        "shop.cart.x_discount__mutmut_6": 1,
+        "shop.cart.x_discount__mutmut_7": 1,
+        "shop.cart.x_discount__mutmut_8": 1,
+        "shop.cart.x_discount__mutmut_9": 0,
+        "shop.cart.x_discount__mutmut_10": 0,
+        "shop.cart.x_discount__mutmut_11": 1,
+        "shop.cart.x_never_called__mutmut_1": 33,
+        "shop.cart.x_never_called__mutmut_2": 33
+    },
+    "hash_by_function_name": {
+        "x\u01c1Item\u01c1total": "dc0cdbaf53b3",
+        "x\u01c1Cart\u01c1__init__": "3507ee8afa21",
+        "x\u01c1Cart\u01c1add": "e49892ecfdcb",
+        "x\u01c1Cart\u01c1total": "86d98047f643",
+        "x_discount": "fe6ea29cce2d",
+        "x_never_called": "77f62f14b539"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "shop.cart.x_discount__mutmut_2": 0.260722,
+        "shop.cart.x_discount__mutmut_1": 0.347277,
+        "shop.cart.x_discount__mutmut_3": 0.275034,
+        "shop.cart.x_discount__mutmut_4": 0.404897,
+        "shop.cart.x_discount__mutmut_5": 0.200073,
+        "shop.cart.x_discount__mutmut_6": 0.034181,
+        "shop.cart.x_discount__mutmut_7": 0.163396,
+        "shop.cart.x_discount__mutmut_9": 0.027281,
+        "shop.cart.x_discount__mutmut_8": 0.043267,
+        "shop.cart.x_discount__mutmut_11": 0.096913,
+        "shop.cart.x_discount__mutmut_10": 0.318633,
+        "shop.cart.x\u01c1Item\u01c1total__mutmut_1": 0.211916,
+        "shop.cart.x\u01c1Cart\u01c1total__mutmut_1": 0.108292,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_1": 0.591733,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_2": 0.532471,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_3": 0.394594,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_4": 0.350513,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_1": 0.250479,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_2": 0.267591,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_3": 0.072296,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_4": 0.060303,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_5": 0.047495,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_6": 0.042263,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_7": 0.040037,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_8": 0.098793,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_9": 0.069916,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_10": 0.059525,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_11": 0.121958,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_12": 0.136437
+    },
+    "estimated_durations_by_key": {
+        "shop.cart.x_never_called__mutmut_1": 0,
+        "shop.cart.x_never_called__mutmut_2": 0,
+        "shop.cart.x_discount__mutmut_1": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_2": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_3": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_4": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_5": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_6": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_7": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_8": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_9": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_10": 0.0002714999999966494,
+        "shop.cart.x_discount__mutmut_11": 0.0002714999999966494,
+        "shop.cart.x\u01c1Item\u01c1total__mutmut_1": 0.000838375000000724,
+        "shop.cart.x\u01c1Cart\u01c1total__mutmut_1": 0.000838375000000724,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_1": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_2": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_3": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_4": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_1": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_2": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_3": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_4": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_5": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_6": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_7": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_8": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_9": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_10": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_11": 0.0012663750000001528,
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_12": 0.0012663750000001528
+    },
+    "source_span_by_key": {
+        "shop.cart.x\u01c1Item\u01c1total__mutmut_1": [
+            16,
+            15,
+            16,
+            38
+        ],
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_1": [
+            20,
+            39,
+            20,
+            44
+        ],
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_2": [
+            20,
+            39,
+            20,
+            44
+        ],
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_3": [
+            21,
+            8,
+            21,
+            35
+        ],
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_4": [
+            22,
+            8,
+            22,
+            32
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_1": [
+            25,
+            21,
+            25,
+            25
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_2": [
+            25,
+            24,
+            25,
+            25
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_3": [
+            26,
+            18,
+            26,
+            56
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_4": [
+            26,
+            29,
+            26,
+            55
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_5": [
+            26,
+            29,
+            26,
+            55
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_6": [
+            27,
+            8,
+            27,
+            39
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_7": [
+            27,
+            8,
+            27,
+            39
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_8": [
+            27,
+            8,
+            27,
+            39
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_9": [
+            27,
+            8,
+            27,
+            39
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_10": [
+            27,
+            17,
+            27,
+            27
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_11": [
+            27,
+            17,
+            27,
+            27
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_12": [
+            28,
+            8,
+            28,
+            31
+        ],
+        "shop.cart.x\u01c1Cart\u01c1total__mutmut_1": [
+            31,
+            15,
+            31,
+            55
+        ],
+        "shop.cart.x_discount__mutmut_1": [
+            38,
+            7,
+            38,
+            33
+        ],
+        "shop.cart.x_discount__mutmut_2": [
+            38,
+            26,
+            38,
+            33
+        ],
+        "shop.cart.x_discount__mutmut_3": [
+            38,
+            30,
+            38,
+            33
+        ],
+        "shop.cart.x_discount__mutmut_4": [
+            39,
+            15,
+            42,
+            9
+        ],
+        "shop.cart.x_discount__mutmut_5": [
+            39,
+            23,
+            42,
+            9
+        ],
+        "shop.cart.x_discount__mutmut_6": [
+            39,
+            23,
+            42,
+            9
+        ],
+        "shop.cart.x_discount__mutmut_7": [
+            39,
+            23,
+            42,
+            9
+        ],
+        "shop.cart.x_discount__mutmut_8": [
+            39,
+            23,
+            42,
+            9
+        ],
+        "shop.cart.x_discount__mutmut_9": [
+            40,
+            12,
+            40,
+            13
+        ],
+        "shop.cart.x_discount__mutmut_10": [
+            41,
+            12,
+            41,
+            23
+        ],
+        "shop.cart.x_discount__mutmut_11": [
+            41,
+            21,
+            41,
+            23
+        ],
+        "shop.cart.x_never_called__mutmut_1": [
+            51,
+            11,
+            51,
+            16
+        ],
+        "shop.cart.x_never_called__mutmut_2": [
+            51,
+            15,
+            51,
+            16
+        ]
+    },
+    "removed_span_by_key": {
+        "shop.cart.x\u01c1Cart\u01c1__init____mutmut_3": [
+            21,
+            33,
+            21,
+            35
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_7": [
+            27,
+            29,
+            27,
+            38
+        ],
+        "shop.cart.x\u01c1Cart\u01c1add__mutmut_9": [
+            27,
+            29,
+            27,
+            38
+        ],
+        "shop.cart.x\u01c1Cart\u01c1total__mutmut_1": [
+            31,
+            19,
+            31,
+            54
+        ],
+        "shop.cart.x_discount__mutmut_6": [
+            41,
+            12,
+            41,
+            23
+        ],
+        "shop.cart.x_discount__mutmut_8": [
+            41,
+            12,
+            41,
+            23
+        ]
+    }
+}

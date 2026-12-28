@@ -1,0 +1,65 @@
+# Output formats
+
+Choose with `--format`, separated by commas. The default is `html,json,md`. Files go to `mutov-report`, or the folder in `--out-dir`.
+
+| Name | File | For |
+|---|---|---|
+| `html` | `mutov.html` | Reading. One file that loads nothing from the internet |
+| `md` | `mutov.md` | A pull request comment. Totals and the first 10 weak lines |
+| `json` | `mutov.json` | Your own scripts |
+| `sarif` | `mutov.sarif` | GitHub code scanning and editors with a SARIF viewer |
+| `gitlab` | `mutov-codequality.json` | The GitLab merge request report |
+| `sonar` | `mutov-sonar.json` | SonarQube external issues |
+| `tasks` | `mutov-tasks.md` | [Coding agents](ai-agents.md), or a to-do list |
+| `github` | standard output | Annotations in GitHub Actions |
+| `text` | standard output | `path:line: message`, for terminals and editors |
+
+The last seven hold findings: surviving mutants on lines that tests run. With `--diff-base`, every format covers only the changed lines.
+
+With `--no-source`, no format contains code from your project. Paths and line numbers stay.
+
+## HTML
+
+![The start page of the report: a table of files with line coverage, mutation scores, weak lines and unjudged lines](images/report-overview-light.png)
+
+The start page lists the files. **Missed changes** lists every change that your tests did not notice, in the whole project. In a file, the keys `n` and `p` go to the next and previous one.
+
+## JSON
+
+The schema is [mutov.schema.json](mutov.schema.json) (JSON Schema 2020-12). A short example:
+
+```json
+{
+  "totals": {
+    "line_coverage": 1.0,
+    "mutation_score": 0.8,
+    "covered_mutation_score": 0.8,
+    "line_states": { "uncovered": 0, "weak": 1, "verified": 1, "unjudged": 1 }
+  }
+}
+```
+
+- Scores are numbers from 0 to 1, or `null` when there is nothing to count.
+- `hits` is how many times tests ran the line, as the coverage report says.
+- Files and lines are sorted and there is no timestamp, so the same input always gives the same file.
+
+Count the weak lines with [jq](https://jqlang.org):
+
+```sh
+jq '.totals.line_states.weak' mutov-report/mutov.json
+```
+
+List them:
+
+```sh
+jq -r '.files[] | .path as $p | .lines[] | select(.state == "weak") | "\($p):\(.line)"' mutov-report/mutov.json
+```
+
+### What stays stable
+
+mutov follows [semantic versioning](https://semver.org). Within version 1:
+
+- No field is removed or renamed, and none changes its type or meaning.
+- New fields can appear. Your script should ignore fields it does not know.
+
+The other formats follow the tool that reads them. The text of messages and the look of the HTML and Markdown can change in any release, so do not parse them.

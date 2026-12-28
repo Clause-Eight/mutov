@@ -1,0 +1,11 @@
+{
+  "testRunner": "vitest",
+  "mutate": [
+    "src/**/*.js"
+  ],
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "concurrency": 2
+}

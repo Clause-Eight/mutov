@@ -1,0 +1,2 @@
+coverage = ["target/site/jacoco/jacoco.xml"]
+mutation = ["target/pit-reports/mutations.xml"]

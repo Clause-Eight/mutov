@@ -1,0 +1,48 @@
+"""Thresholds for CI."""
+
+from dataclasses import dataclass
+from fractions import Fraction
+
+from mutov.merge import Counts
+
+
+@dataclass(frozen=True)
+class Limits:
+    min_coverage: Fraction | None = None
+    min_mutation: Fraction | None = None
+    min_covered_mutation: Fraction | None = None
+    max_weak_lines: int | None = None
+
+
+def failures(totals: Counts, limits: Limits) -> list[str]:
+    """One sentence for each threshold that is not met."""
+    detected = totals.detected
+    checks = [
+        ("Line coverage", "lines", limits.min_coverage, totals.covered_lines, totals.coverable_lines),
+        ("The mutation score", "mutants", limits.min_mutation, detected, detected + totals.undetected),
+        (
+            "The covered mutation score", "mutants",
+            limits.min_covered_mutation, detected, detected + totals.survived,
+        ),
+    ]
+    failed = [
+        problem for name, unit, minimum, part, whole in checks
+        if minimum is not None and (problem := _too_low(name, unit, minimum, part, whole))
+    ]
+    most = limits.max_weak_lines
+    if most is not None and totals.weak > most:
+        failed.append(f"There are {totals.weak} weak lines, and at most {most} are allowed.")
+    return failed
+
+
+def _too_low(name: str, unit: str, minimum: Fraction, part: int, whole: int) -> str | None:
+    needed = f"{float(minimum):g}%"
+    if not whole:
+        return f"{name} is n/a, as there are no {unit} to count, but at least {needed} is required."
+    # Fractions, because 29 of 100 as a float is less than 29%.
+    ratio = Fraction(100 * part, whole)
+    if ratio >= minimum:
+        return None
+    # Rounds down, so that 79.999% is not shown as "80.00%, but at least 80% is required".
+    shown = f"{int(ratio * 100) / 100:.2f}%"
+    return f"{name} is {shown} ({part} of {whole} {unit}), but at least {needed} is required."

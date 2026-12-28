@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from covmut.model import Mutant, Status
-from covmut.parsers import stryker
-from covmut.render.change import describe
+from mutov.model import Mutant, Status
+from mutov.parsers import stryker
+from mutov.render.change import describe, in_words
 
 
 def change(before, after, mutator="Any", whole_lines=False):
@@ -88,3 +88,56 @@ def test_lines_that_fit_nowhere_are_not_shown():
 def test_nothing_to_say():
     assert change("a", None) is None
     assert describe(Mutant("1", "a", 9, 9, "Any", "", Status.SURVIVED, None), ["a"]) is None
+
+
+def test_a_lone_operator_is_shown_with_its_line():
+    text = ["  if (a && b && c) {"]
+    second = Mutant("1", "a", 1, 1, "Any", "||", Status.SURVIVED, None, 14, 16)
+    shown = [("same", "if (a && b "), ("del", "&&"), ("ins", "||"), ("same", " c) {")]
+    assert [part for part in describe(second, text).parts if part[1]] == shown
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    ("{ go(); }", "{}", "go();"),  # StrykerJS, BlockStatement
+    ("{\n  go();\n}", "{ }", "go();"),
+    ("throw new E();", ";", "throw new E();"),  # Stryker.NET, Statement mutation
+])
+def test_emptied_code_reads_as_removed(before, after, expected):
+    result = change(before, after)
+    assert result.is_removal and result.parts == [("del", expected)]
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    # mutmut
+    ('raise E("Invalid data")', 'raise E("XXInvalid dataXX")', 'raise E("[+XX+]Invalid data[+XX+]")'),
+    ('d.setdefault("s", (",", ":"))', 'd.setdefault("s", )', 'd.setdefault("s", [-(",", ":")-])'),
+    ("if (price < 0)", "if (!(price < 0))", "if [+(!+](price < 0)[+)+]"),  # Stryker.NET
+    # A longer number is another number, not an addition to it.
+    ("wait(1, a)", "wait(10, a)", "wait([-1-][+10+], a)"),
+])
+def test_marks_are_as_small_as_they_can_be(before, after, expected):
+    assert marked(before, after) == expected
+
+
+@pytest.mark.parametrize("told, words", [
+    ("negated conditional", "with the condition negated"),
+    ("changed conditional boundary", "with the condition's boundary moved, as in < to <="),
+    ("removed conditional - replaced equality check with false",
+     "with the equality check always false"),
+    ("removed call to java/io/PrintStream::println", "without the call to PrintStream::println"),
+    ("removed call to java/lang/Object::<init>", "without creating Object"),
+    ("Changed increment from 1 to -1", "with an increment by -1 instead of 1"),
+    ("replaced int return with 0 for org/a/B::size", "with 0 as the return value"),
+    ('replaced return value with "" for org/a/B::name', 'with "" as the return value'),
+    ("replaced Boolean return with True for org/a/B::is", "with True as the return value"),
+    ("Replaced integer addition with subtraction", "with subtraction instead of integer addition"),
+    ("Replaced BigDecimal#add with BigDecimal#subtract.",
+     "with BigDecimal#subtract instead of BigDecimal#add"),
+    # Texts that it does not know stay as they are: PIT's switch mutator, and Infection.
+    ("RemoveSwitch 3 mutation", "with this change: RemoveSwitch 3 mutation"),
+    ("Replaces a less-than operator (`<`). For example:\n```php\n-a\n```",
+     "with this change: Replaces a less-than operator (`<`)"),
+    ("", "with this change"),
+])
+def test_the_tools_own_words(told, words):
+    assert in_words(told) == words

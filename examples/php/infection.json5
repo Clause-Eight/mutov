@@ -1,0 +1,7 @@
+{
+    "source": { "directories": ["src"] },
+    "logs": { "html": "build/infection.html" },
+    "timeout": 30,
+    "threads": 2,
+    "mutators": { "@default": true }
+}

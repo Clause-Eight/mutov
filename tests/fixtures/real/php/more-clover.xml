@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1798468421">
+  <project timestamp="1798468421" name="Clover Coverage">
+    <package name="Shop">
+      <file name="/sample/src/Cart.php">
+        <class name="Shop\Cart" namespace="Shop">
+          <metrics complexity="7" methods="3" coveredmethods="2" conditionals="0" coveredconditionals="0" statements="19" coveredstatements="18" elements="22" coveredelements="20"/>
+        </class>
+        <line num="14" type="method" name="add" visibility="public" complexity="2" crap="2.15" count="1"/>
+        <line num="16" type="stmt" count="1"/>
+        <line num="17" type="stmt" count="0"/>
+        <line num="19" type="stmt" count="1"/>
+        <line num="22" type="method" name="total" visibility="public" complexity="4" crap="4" count="1"/>
+        <line num="24" type="stmt" count="1"/>
+        <line num="25" type="stmt" count="1"/>
+        <line num="26" type="stmt" count="1"/>
+        <line num="27" type="stmt" count="1"/>
+        <line num="28" type="stmt" count="1"/>
+        <line num="29" type="stmt" count="1"/>
+        <line num="30" type="stmt" count="1"/>
+        <line num="31" type="stmt" count="1"/>
+        <line num="33" type="stmt" count="1"/>
+        <line num="34" type="stmt" count="1"/>
+        <line num="35" type="stmt" count="1"/>
+        <line num="36" type="stmt" count="1"/>
+        <line num="39" type="method" name="names" visibility="public" complexity="1" crap="1" count="1"/>
+        <line num="41" type="stmt" count="1"/>
+        <line num="42" type="stmt" count="1"/>
+        <line num="43" type="stmt" count="1"/>
+        <line num="44" type="stmt" count="1"/>
+        <line num="50" type="stmt" count="0"/>
+        <metrics loc="52" ncloc="51" classes="1" methods="3" coveredmethods="2" conditionals="0" coveredconditionals="0" statements="20" coveredstatements="18" elements="23" coveredelements="20"/>
+      </file>
+      <file name="/sample/src/Money.php">
+        <class name="Shop\Money" namespace="Shop">
+          <metrics complexity="4" methods="4" coveredmethods="2" conditionals="0" coveredconditionals="0" statements="4" coveredstatements="2" elements="8" coveredelements="4"/>
+        </class>
+        <line num="9" type="method" name="__construct" visibility="public" complexity="1" crap="1" count="1"/>
+        <line num="11" type="method" name="amount" visibility="public" complexity="1" crap="1" count="1"/>
+        <line num="13" type="method" name="currency" visibility="public" complexity="1" crap="2" count="0"/>
+        <line num="15" type="stmt" count="0"/>
+        <line num="18" type="method" name="unused" visibility="public" complexity="1" crap="2" count="0"/>
+        <metrics loc="20" ncloc="20" classes="1" methods="4" coveredmethods="2" conditionals="0" coveredconditionals="0" statements="4" coveredstatements="2" elements="8" coveredelements="4"/>
+      </file>
+      <file name="/sample/src/helpers.php">
+        <class name="Shop\Size" namespace="Shop">
+          <metrics complexity="2" methods="2" coveredmethods="0" conditionals="0" coveredconditionals="0" statements="3" coveredstatements="0" elements="5" coveredelements="0"/>
+        </class>
+        <class name="Shop\Named" namespace="Shop">
+          <metrics complexity="2" methods="2" coveredmethods="0" conditionals="0" coveredconditionals="0" statements="2" coveredstatements="0" elements="4" coveredelements="0"/>
+        </class>
+        <line num="7" type="stmt" count="0"/>
+        <line num="9" type="stmt" count="0"/>
+        <line num="10" type="stmt" count="0"/>
+        <line num="11" type="stmt" count="0"/>
+        <line num="12" type="stmt" count="0"/>
+        <line num="14" type="stmt" count="0"/>
+        <line num="20" type="method" name="name" visibility="public" complexity="1" crap="2" count="0"/>
+        <line num="22" type="method" name="empty" visibility="public" complexity="1" crap="2" count="0"/>
+        <line num="24" type="stmt" count="0"/>
+        <line num="31" type="method" name="first" visibility="public" complexity="1" crap="2" count="0"/>
+        <line num="33" type="method" name="both" visibility="public" complexity="1" crap="2" count="0"/>
+        <line num="34" type="stmt" count="0"/>
+        <line num="37" type="stmt" count="0"/>
+        <metrics loc="38" ncloc="38" classes="2" methods="4" coveredmethods="0" conditionals="0" coveredconditionals="0" statements="12" coveredstatements="0" elements="16" coveredelements="0"/>
+      </file>
+    </package>
+    <metrics files="3" loc="110" ncloc="109" classes="4" methods="11" coveredmethods="4" conditionals="0" coveredconditionals="0" statements="36" coveredstatements="20" elements="47" coveredelements="24"/>
+  </project>
+</coverage>

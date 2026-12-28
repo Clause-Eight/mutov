@@ -1,0 +1,17 @@
+# The reports that mutov reads are in the repository, so that the examples work without any tool.
+node_modules/
+vendor/
+.phpunit.cache/
+.pytest_cache/
+.stryker-tmp/
+.coverage
+coverage/*
+!coverage/lcov.info
+target/*
+!target/site/
+target/site/jacoco/*
+!target/site/jacoco/jacoco.xml
+!target/pit-reports/
+mutants/*
+!mutants/src/
+mutov-report/

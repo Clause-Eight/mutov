@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Behind every line of code is someone who is wondering if there's room for a third coffee. ☕openclover.org/donate -->
+<coverage generated="1798468639198" clover="5.1.1">
+   <project name="shop 1" timestamp="1798468636081">
+      <metrics coveredelements="11" complexity="6" loc="22" methods="3" classes="1" statements="8" packages="1" coveredconditionals="3" coveredmethods="2" elements="15" ncloc="17" files="1" conditionals="4" coveredstatements="6"/>
+      <package name="shop">
+         <metrics coveredelements="11" complexity="6" loc="22" methods="3" classes="1" statements="8" coveredconditionals="3" coveredmethods="2" elements="15" ncloc="17" files="1" conditionals="4" coveredstatements="6"/>
+         <file path="/app/src/main/java/shop/Cart.java" name="Cart.java">
+            <metrics coveredelements="11" coveredconditionals="3" complexity="6" loc="22" coveredmethods="2" methods="3" elements="15" classes="1" ncloc="17" statements="8" conditionals="4" coveredstatements="6"/>
+            <class name="Cart">
+               <metrics coveredelements="11" coveredconditionals="3" complexity="6" coveredmethods="2" methods="3" elements="15" statements="8" conditionals="4" coveredstatements="6"/>
+            </class>
+            <line complexity="2" visibility="public" signature="add(int) : void" num="9" count="2" type="method"/>
+            <line num="10" count="2" type="stmt"/>
+            <line falsecount="2" truecount="0" num="10" type="cond"/>
+            <line num="11" count="0" type="stmt"/>
+            <line num="13" count="2" type="stmt"/>
+            <line complexity="3" visibility="public" signature="total(boolean) : int" num="16" count="2" type="method"/>
+            <line num="17" count="2" type="stmt"/>
+            <line num="17" count="2" type="stmt"/>
+            <line num="17" count="4" type="stmt"/>
+            <line num="18" count="2" type="stmt"/>
+            <line falsecount="1" truecount="1" num="18" type="cond"/>
+            <line complexity="1" visibility="public" signature="unused() : int" num="21" count="0" type="method"/>
+            <line num="21" count="0" type="stmt"/>
+         </file>
+      </package>
+   </project>
+   <testproject name="shop 1" timestamp="1798468636081">
+      <metrics coveredelements="6" complexity="1" loc="15" methods="1" classes="1" statements="5" packages="1" coveredconditionals="0" coveredmethods="1" elements="6" ncloc="13" files="1" conditionals="0" coveredstatements="5"/>
+      <package name="shop">
+         <metrics coveredelements="6" complexity="1" loc="15" methods="1" classes="1" statements="5" coveredconditionals="0" coveredmethods="1" elements="6" ncloc="13" files="1" conditionals="0" coveredstatements="5"/>
+         <file path="/app/src/test/java/shop/CartTest.java" name="CartTest.java">
+            <metrics coveredelements="6" coveredconditionals="0" complexity="1" loc="15" coveredmethods="1" methods="1" elements="6" classes="1" ncloc="13" statements="5" conditionals="0" coveredstatements="5"/>
+            <class name="CartTest">
+               <metrics coveredelements="6" complexity="1" methods="1" testruns="1" statements="5" coveredconditionals="0" coveredmethods="1" elements="6" testfailures="0" testduration="0.036" conditionals="0" coveredstatements="5" testpasses="1"/>
+            </class>
+            <line complexity="1" visibility="package" signature="total() : void" num="7" testsuccess="true" count="1" testduration="0.036" type="method"/>
+            <line num="9" count="1" type="stmt"/>
+            <line num="10" count="1" type="stmt"/>
+            <line num="11" count="1" type="stmt"/>
+            <line num="12" count="1" type="stmt"/>
+            <line num="13" count="1" type="stmt"/>
+         </file>
+      </package>
+   </testproject>
+</coverage>

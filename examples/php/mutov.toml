@@ -1,0 +1,2 @@
+coverage = ["build/clover.xml"]
+mutation = ["build/infection.html"]

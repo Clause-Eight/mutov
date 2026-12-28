@@ -3,8 +3,8 @@ import json
 import pytest
 
 from conftest import lcov, stryker
-from covmut.model import InputError
-from covmut.paths import Normaliser, match, read_inside
+from mutov.model import InputError
+from mutov.paths import Normaliser, match, read_inside
 
 
 def test_container_prefix(run):

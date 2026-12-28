@@ -1,0 +1,27 @@
+# Copy to .github/workflows/mutov.yml. Replace the two commands with your own.
+name: mutov
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write # for the comment
+
+jobs:
+  mutov:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # for diff-base
+
+      # Your tests with coverage, then your mutation tests.
+      - run: npm ci
+      - run: npx vitest run --coverage
+      - run: npx stryker run
+
+      - uses: Clause-Eight/mutov@v1
+        with:
+          diff-base: auto # only the lines of this pull request
+          max-weak-lines: 0

@@ -1,0 +1,14 @@
+[project]
+name = "mutov-example-python"
+version = "1"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src"]
+
+[tool.mutmut]
+source_paths = ["src"]

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1798468567963" clover="3.2.0">
+  <project timestamp="1798468567963" name="All files">
+    <metrics statements="62" coveredstatements="62" conditionals="48" coveredconditionals="48" methods="7" coveredmethods="7" elements="117" coveredelements="117" complexity="0" loc="62" ncloc="62" packages="1" files="1" classes="1"/>
+    <file name="index.ts" path="/app/src/index.ts">
+      <metrics statements="62" coveredstatements="62" conditionals="48" coveredconditionals="48" methods="7" coveredmethods="7"/>
+      <line num="1" count="4" type="stmt"/>
+      <line num="2" count="4" type="stmt"/>
+      <line num="3" count="4" type="stmt"/>
+      <line num="4" count="4" type="stmt"/>
+      <line num="5" count="4" type="stmt"/>
+      <line num="6" count="4" type="stmt"/>
+      <line num="7" count="4" type="stmt"/>
+      <line num="50" count="4" type="stmt"/>
+      <line num="54" count="123" type="cond" truecount="2" falsecount="0"/>
+      <line num="55" count="34" type="stmt"/>
+      <line num="56" count="89" type="cond" truecount="2" falsecount="0"/>
+      <line num="57" count="85" type="stmt"/>
+      <line num="59" count="4" type="stmt"/>
+      <line num="71" count="4" type="stmt"/>
+      <line num="72" count="129" type="cond" truecount="5" falsecount="0"/>
+      <line num="73" count="19" type="stmt"/>
+      <line num="78" count="110" type="stmt"/>
+      <line num="82" count="110" type="cond" truecount="2" falsecount="0"/>
+      <line num="83" count="9" type="stmt"/>
+      <line num="88" count="101" type="cond" truecount="1" falsecount="0"/>
+      <line num="93" count="101" type="stmt"/>
+      <line num="95" count="101" type="stmt"/>
+      <line num="156" count="4" type="stmt"/>
+      <line num="157" count="48" type="stmt"/>
+      <line num="164" count="74" type="stmt"/>
+      <line num="165" count="74" type="cond" truecount="2" falsecount="0"/>
+      <line num="166" count="12" type="stmt"/>
+      <line num="168" count="62" type="cond" truecount="2" falsecount="0"/>
+      <line num="169" count="12" type="stmt"/>
+      <line num="171" count="50" type="cond" truecount="2" falsecount="0"/>
+      <line num="172" count="8" type="stmt"/>
+      <line num="174" count="42" type="cond" truecount="2" falsecount="0"/>
+      <line num="175" count="12" type="stmt"/>
+      <line num="177" count="30" type="cond" truecount="2" falsecount="0"/>
+      <line num="178" count="8" type="stmt"/>
+      <line num="180" count="22" type="cond" truecount="2" falsecount="0"/>
+      <line num="181" count="8" type="stmt"/>
+      <line num="183" count="14" type="cond" truecount="2" falsecount="0"/>
+      <line num="184" count="8" type="stmt"/>
+      <line num="186" count="6" type="stmt"/>
+      <line num="193" count="90" type="stmt"/>
+      <line num="194" count="90" type="cond" truecount="2" falsecount="0"/>
+      <line num="195" count="12" type="stmt"/>
+      <line num="197" count="78" type="cond" truecount="2" falsecount="0"/>
+      <line num="198" count="12" type="stmt"/>
+      <line num="200" count="66" type="cond" truecount="2" falsecount="0"/>
+      <line num="201" count="8" type="stmt"/>
+      <line num="203" count="58" type="cond" truecount="2" falsecount="0"/>
+      <line num="204" count="16" type="stmt"/>
+      <line num="206" count="42" type="cond" truecount="2" falsecount="0"/>
+      <line num="207" count="12" type="stmt"/>
+      <line num="209" count="30" type="cond" truecount="2" falsecount="0"/>
+      <line num="210" count="12" type="stmt"/>
+      <line num="212" count="18" type="cond" truecount="2" falsecount="0"/>
+      <line num="213" count="12" type="stmt"/>
+      <line num="215" count="6" type="stmt"/>
+      <line num="225" count="4" type="stmt"/>
+      <line num="226" count="175" type="cond" truecount="4" falsecount="0"/>
+      <line num="227" count="11" type="stmt"/>
+      <line num="230" count="164" type="cond" truecount="2" falsecount="0"/>
+      <line num="242" count="84" type="stmt"/>
+      <line num="243" count="84" type="cond" truecount="2" falsecount="0"/>
+    </file>
+  </project>
+</coverage>

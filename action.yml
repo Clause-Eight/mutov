@@ -1,0 +1,105 @@
+name: mutov
+description: Reads your coverage and mutation reports and shows which lines run in tests but are not really checked. Does not run tests or mutants.
+author: Clause Eight
+branding:
+  icon: check-circle
+  color: blue
+
+# Permissions for the job:
+#   contents: read           always
+#   pull-requests: write     only for the pull request comment
+#   security-events: write   only if you upload the SARIF file to code scanning
+# Pull requests from forks get a read-only token: they have annotations and the job summary, and
+# the comment is skipped. Do not use pull_request_target to change that.
+
+inputs:
+  coverage:
+    description: Coverage reports, one per line. Default - look in the usual places.
+  mutation:
+    description: Mutation reports, one per line. Default - look in the usual places.
+  coverage-format:
+    description: lcov, cobertura, clover or jacoco. Default - detect.
+  mutation-format:
+    description: stryker, pit or mutmut. Default - detect.
+  root:
+    description: Project folder. Default - the working folder.
+  out-dir:
+    description: Folder for the reports.
+    default: mutov-report
+  path-map:
+    description: FROM=TO, one per line. Replaces the start of report paths.
+  ignore:
+    description: Regular expressions, one per line. Changes on matching source lines are left out and counted.
+  diff-base:
+    description: >-
+      Look only at lines changed since this git ref. "auto" is the base of the pull request, and all
+      lines outside pull requests. Needs fetch-depth 0 in actions/checkout. Default - all lines.
+  min-coverage:
+    description: Fail below this line coverage, in percent.
+  min-mutation:
+    description: Fail below this mutation score, in percent.
+  min-covered-mutation:
+    description: Fail below this covered mutation score, in percent.
+  max-weak-lines:
+    description: Fail above this number of weak lines.
+  no-source:
+    description: Leave source code out of the reports.
+    default: "false"
+  annotations:
+    description: Show the first 10 weak lines on the changed files.
+    default: "true"
+  comment:
+    description: Write one pull request comment and keep it up to date.
+    default: "true"
+  name:
+    description: Set a different name for each use, if one pull request needs several comments.
+  token:
+    description: Token for the comment.
+    default: ${{ github.token }}
+
+outputs:
+  report-dir:
+    description: Folder with mutov.html, .json, .md, .sarif and mutov-tasks.md.
+    value: ${{ steps.run.outputs.report-dir }}
+  sarif:
+    description: Path of the SARIF file.
+    value: ${{ steps.run.outputs.sarif }}
+  weak-lines:
+    description: Number of weak lines.
+    value: ${{ steps.run.outputs.weak-lines }}
+  line-coverage:
+    description: Percent, or empty when it is n/a.
+    value: ${{ steps.run.outputs.line-coverage }}
+  mutation-score:
+    description: Percent, or empty when it is n/a.
+    value: ${{ steps.run.outputs.mutation-score }}
+  covered-mutation-score:
+    description: Percent, or empty when it is n/a.
+    value: ${{ steps.run.outputs.covered-mutation-score }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      # -I: a file in the checked out repository, such as json.py, must not run as a module.
+      run: python3 -I "$GITHUB_ACTION_PATH/integrations/github/action.py"
+      env:
+        MUTOV_COVERAGE: ${{ inputs.coverage }}
+        MUTOV_MUTATION: ${{ inputs.mutation }}
+        MUTOV_COVERAGE_FORMAT: ${{ inputs.coverage-format }}
+        MUTOV_MUTATION_FORMAT: ${{ inputs.mutation-format }}
+        MUTOV_ROOT: ${{ inputs.root }}
+        MUTOV_OUT_DIR: ${{ inputs.out-dir }}
+        MUTOV_PATH_MAP: ${{ inputs.path-map }}
+        MUTOV_IGNORE: ${{ inputs.ignore }}
+        MUTOV_DIFF_BASE: ${{ inputs.diff-base }}
+        MUTOV_MIN_COVERAGE: ${{ inputs.min-coverage }}
+        MUTOV_MIN_MUTATION: ${{ inputs.min-mutation }}
+        MUTOV_MIN_COVERED_MUTATION: ${{ inputs.min-covered-mutation }}
+        MUTOV_MAX_WEAK_LINES: ${{ inputs.max-weak-lines }}
+        MUTOV_NO_SOURCE: ${{ inputs.no-source }}
+        MUTOV_ANNOTATIONS: ${{ inputs.annotations }}
+        MUTOV_COMMENT: ${{ inputs.comment }}
+        MUTOV_NAME: ${{ inputs.name }}
+        MUTOV_TOKEN: ${{ inputs.token }}

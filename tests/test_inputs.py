@@ -3,10 +3,10 @@ import json
 import pytest
 
 from conftest import lcov, stryker
-from covmut.merge import merge_file
-from covmut.model import FileCoverage, FileMutation
-from covmut.parsers import lcov as lcov_parser
-from covmut.parsers import stryker as stryker_parser
+from mutov.merge import merge_file
+from mutov.model import FileCoverage, FileMutation
+from mutov.parsers import lcov as lcov_parser
+from mutov.parsers import stryker as stryker_parser
 
 ONE = {"src/a.js": {1: 1}}
 
@@ -25,14 +25,14 @@ def test_empty_reports(run):
     [
         "", "{", "[]", "{}", '{"files": []}', '{"files": {"a": {}}}', "[" * 100_000,
         '{"files": {"a": {"mutants": [{}]}}}',
-        stryker({"a": [(1, "Exploded")]}), stryker({"a": [(0, "Killed")]}),
+        stryker({"a": [(1, None)]}), stryker({"a": [(0, "Killed")]}),
         stryker({"a": [(True, "Killed")]}),
     ],
 )
 def test_malformed_mutation_report(run, mutation):
     result = run(lcov(ONE), mutation)
     assert result.code == 2
-    assert result.err.startswith("covmut: ")
+    assert result.err.startswith("mutov: ")
     assert result.report is None
 
 
