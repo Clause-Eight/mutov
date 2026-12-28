@@ -15,7 +15,7 @@ from typing import TextIO
 
 from mutov import gate, options, outputs, places
 from mutov.diff import (
-    added_files, changed_lines, folder_in_git, hidden_changes, names_in_git, names_of_changed,
+    added_files, changed_lines, changed_submodules, folder_in_git, hidden_changes, names_in_git, names_of_changed,
 )
 from mutov.evidence import can_have_lines, normal
 from mutov.findings import findings
@@ -105,6 +105,9 @@ def _run(chosen: options.Options) -> int:
         reader.refuse_unclear(touched)
         if touched is not None:
             reader.refuse_lost(touched - deleted, known)
+            reader.refuse_taken(touched - deleted, known)
+    elif touched is not None:
+        warnings += reader.taken(touched - deleted, known)
     if lines is not None:
         changed = lines
         in_git = names_in_git(root, known)
@@ -144,14 +147,16 @@ def _run(chosen: options.Options) -> int:
         # Someone who mutates only changed files gets an empty report from a branch without code.
         is_empty = not any(file.mutants for file in mutation.values())
         unknown = known - in_git.keys()
-        code = sorted(path for path in touched or () if kind_of(path) is None)
+        code = [repr(path) for path in sorted(touched or ()) if kind_of(path) is None]
+        if is_empty and limits.any:
+            code += [f"{path!r} (a submodule)" for path in sorted(changed_submodules(root, base))]
         passes = (
             not failed or is_empty and not code and failed == _empty_reports(reader, mutation)
         ) and not reader.empty_coverage and not (unknown and hidden_changes(root, base, unknown))
         if is_empty and code and failed:
             failed.append(
                 f"The mutation report can only be empty if no code changed, "
-                f"but these files can be code: {_some(code)}."
+                f"but these files can be code: {_listed(code)}."
             )
         skipped = limits.any and passes
         if inside := [path for path in inside if path not in old]:
@@ -172,6 +177,12 @@ def _run(chosen: options.Options) -> int:
                 if touched:
                     warnings[-1] += f" Only {said(touched)} changed."
     failed += gate.failures(result.totals, limits)
+    raising = reader.raising()
+    if raising and not failed and gate.depends_on(result, limits, raising):
+        raise InputError(
+            "The percentages are reached only with a file that the branch adds, and the reports can "
+            f"mean another file. {raising[min(raising)]}"
+        )
     matches.only_pending = sum(
         1 for path in matches.pairs if (mutants := mutation[path].mutants)
         and all(mutant.status is Status.PENDING for mutant in mutants)
@@ -254,8 +265,12 @@ def _edited(root: Path, written: Mapping[str, float]) -> list[str]:
 
 
 def _some(files: Sequence[str]) -> str:
-    more = f" and {len(files) - SHOWN} more" if len(files) > SHOWN else ""
-    return ", ".join(repr(file) for file in files[:SHOWN]) + more
+    return _listed([repr(file) for file in files])
+
+
+def _listed(names: Sequence[str]) -> str:
+    more = f" and {len(names) - SHOWN} more" if len(names) > SHOWN else ""
+    return ", ".join(names[:SHOWN]) + more
 
 
 def _warn_about_unreported(changed: Mapping[str, set[int]], reported: Collection[str]) -> list[str]:

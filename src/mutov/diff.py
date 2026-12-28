@@ -3,7 +3,9 @@
 Security: git gets a list of arguments, never a shell command. A ref cannot be an option. The
 folder can come from anybody, with its .git folder, so nothing in there may make git run another
 program: settings, hooks, filters, or a remote from which git would fetch a missing object. Without
-that object git fails, and so does mutov. The settings of the user stay in force.
+that object git fails, and so does mutov. The settings of the user stay in force, also filters: git
+checks each file of a new clone again, and without its filter each file in Git LFS would look changed.
+So a repository is refused if its settings give the filter of Git LFS a command.
 """
 
 import os
@@ -15,6 +17,7 @@ from pathlib import Path
 from mutov.model import InputError
 from mutov.paths import is_too_long, on_disk, one_form
 
+GIT = "git.exe" if os.name == "nt" else "git"
 # A git hook has these. They would make git look at another folder than the root.
 FROM_HOOK = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_DIFF_OPTS")
 # A setting of the repository for one protocol would win over "-c protocol.allow=never".
@@ -27,6 +30,7 @@ OFF = {
     "core.sshCommand": "false", "credential.helper": "", "diff.external": "",
     "log.showSignature": "false", "core.quotePath": "false",
 }
+LFS_COMMAND = re.compile(r"lfs\.extension\..*", re.S | re.I)
 FILTER = re.compile(r"filter\.(.*)\.(clean|smudge|process|required)", re.S)
 COMMANDS = ("diff", "log", "ls-files", "merge-base", "status")
 BRANCH = re.compile(r"[\w./-]+")
@@ -93,21 +97,11 @@ def added_files(root: Path, ref: str) -> set[str]:
 def hidden_changes(root: Path, ref: str, paths: Collection[str]) -> bool:
     """Whether a file of these can have changes since the merge base that git does not show line
     by line: it is in a submodule that changed, or marked as unchanged."""
-    base = _checked(root, "merge-base", f"{ref}^{{commit}}", "HEAD").decode().strip()
-    raw = _diff(
-        # dirty: git would start another git in each submodule, where other filters are set.
-        root, "--raw", "-z", "--no-renames", "--relative", "--ignore-submodules=dirty", base, "--", ".",
-    ).split(b"\0")
-    # Each change is two entries: ":old-mode new-mode ..." and the path.
-    modules = [
-        _text(name) for about, name in zip(raw[::2], raw[1::2])
-        if b"160000" in about.lstrip(b":").split()[:2]
-    ]
-    modules += [
+    modules = _moved_submodules(root, ref) | {
         _text(module) for module in _submodules(root)
         if any(path.startswith(f"{_text(module)}/") for path in paths)
         and _is_dirty(root / os.fsdecode(module))
-    ]
+    }
     listed = _checked(root, "ls-files", "-v", "-z", "--cached", "--", ".")
     marked = {
         _text(entry[2:]) for entry in listed.split(b"\0")
@@ -117,6 +111,28 @@ def hidden_changes(root: Path, ref: str, paths: Collection[str]) -> bool:
         path in marked or any(path.startswith(f"{module}/") for module in modules)
         for path in paths
     )
+
+
+def changed_submodules(root: Path, ref: str) -> set[str]:
+    """Submodules that the change adds, removes, moves to another commit or edits, and repositories
+    in the root that git does not know yet."""
+    untracked = _checked(root, "ls-files", "--others", "--exclude-standard", "-z", "--", ".")
+    return _moved_submodules(root, ref) | {
+        _text(module) for module in _submodules(root) if _is_dirty(root / os.fsdecode(module))
+    } | {name.rstrip("/") for name in _names(untracked) if name.endswith("/")}
+
+
+def _moved_submodules(root: Path, ref: str) -> set[str]:
+    base = _checked(root, "merge-base", f"{ref}^{{commit}}", "HEAD").decode().strip()
+    raw = _diff(
+        # dirty: git would start another git in each submodule, where other filters are set.
+        root, "--raw", "-z", "--no-renames", "--relative", "--ignore-submodules=dirty", base, "--", ".",
+    ).split(b"\0")
+    # Each change is two entries: ":old-mode new-mode ..." and the path.
+    return {
+        _text(name) for about, name in zip(raw[::2], raw[1::2])
+        if b"160000" in about.lstrip(b":").split()[:2]
+    }
 
 
 def _is_dirty(module: Path) -> bool:
@@ -248,7 +264,7 @@ def _diff(root: Path, *arguments: str) -> bytes:
 def _without_filters(root: Path) -> list[str]:
     """git runs the clean filter of each file that it compares. Those that the repository sets are
     off, so its files can look changed. A filter of the user, such as git-lfs, stays."""
-    scopes = _git(root, "config", "--show-scope", "-z", "--get-regexp", r"^filter\.")
+    scopes = _git(root, "config", "--show-scope", "-z", "--get-regexp", r"^(filter|lfs)\.")
     if scopes.returncode not in (0, 1):  # 1: there is none. Others: before git 2.26.
         raise InputError(f"git config failed: {scopes.stderr.decode('utf-8', 'replace').strip()}")
     parts = [os.fsdecode(part) for part in scopes.stdout.split(b"\0")]
@@ -256,9 +272,16 @@ def _without_filters(root: Path) -> list[str]:
     foreign: dict[str, set[str]] = {}
     for scope, entry in zip(parts[::2], parts[1::2]):
         key, _, value = entry.partition("\n")
+        is_own = scope in ("system", "global", "command")
+        if LFS_COMMAND.fullmatch(key) and not is_own:
+            raise InputError(
+                f"This repository sets {key!r}, a command that Git LFS would run. mutov does not run "
+                "commands from a repository. If you trust it, move the setting to your own with "
+                "git config --global."
+            )
         if not (found := FILTER.fullmatch(key)):
             continue
-        if scope in ("system", "global", "command"):
+        if is_own:
             own.setdefault(found[1], {})[found[2]] = value
             continue
         if "=" in key:
@@ -298,9 +321,28 @@ def _about_partial_clone(root: Path) -> str:
     )
 
 
+def program(root: Path) -> str:
+    """The full path of git. Windows looks for a bare name in the current folder first, and PATH can
+    name folders relative to it. A program from the scanned folder must not run."""
+    top, here = root.resolve(), Path.cwd().resolve()
+    for name in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(name):
+            continue
+        folder = Path(name).resolve()
+        # All folders are below "/", so that root says nothing.
+        if folder == here or top != top.parent and folder.is_relative_to(top):
+            continue
+        if (file := Path(name) / GIT).is_file() and os.access(file, os.X_OK):
+            return str(file)
+    raise InputError(
+        "--diff-base needs git, which is in no folder of PATH. The current folder and folders below "
+        "--root do not count."
+    )
+
+
 def _git(root: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
     off = [part for key, value in OFF.items() for part in ("-c", f"{key}={value}")]
-    command = ["git", "--no-pager", *off]
+    command = [program(root), "--no-pager", *off]
     settings = {key: value for key, value in os.environ.items() if key not in FROM_HOOK} | ALONE
     try:
         return subprocess.run(

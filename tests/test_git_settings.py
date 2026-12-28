@@ -9,8 +9,10 @@ import subprocess
 import pytest
 
 from conftest import lcov, stryker
+from mutov import diff
 from mutov.cli import main
 from mutov.diff import changed_lines
+from mutov.model import InputError
 from test_diff import LINES, first_commit, repo  # noqa: F401  (fixtures)
 
 REPORTS = lcov({"modified.js": {3: 1}}), stryker({"modified.js": [(3, "Killed")]})
@@ -189,3 +191,93 @@ def test_filters_of_the_user_and_the_repository_with_one_name(changed, run, tmp_
     result = run(*REPORTS, "--diff-base=main")
     assert result.code == 2 or changed_lines(changed.path, "main")["modified.js"] >= {3}
     assert not changed.marker.exists()
+
+
+@pytest.fixture
+def lfs(changed, tmp_path, monkeypatch):
+    """A stand-in for the filter that "git lfs install" sets for the user. Like git-lfs, it asks git
+    for lfs.extension.*.clean and runs it."""
+    program = tmp_path / "git-lfs"
+    program.write_text(
+        "#!/bin/sh\ngit config --get-regexp '^lfs[.]extension[.].*[.]clean$' | "
+        "while read -r key command; do $command </dev/null; done\nsed s/LOCAL/line/\n"
+    )
+    program.chmod(0o755)
+    settings = tmp_path / "user"
+    settings.write_text(f'[filter "lfs"]\n\tclean = {program}\n\trequired = true\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    attributes(changed, "*.js filter=lfs")
+    return changed
+
+
+@pytest.mark.parametrize("key", ["lfs.extension.x.clean", "LFS.Extension.x.Clean", "lfs.extension.a=b.clean"])
+@pytest.mark.parametrize("place", ["config", "include"])
+def test_an_extension_of_git_lfs_does_not_run(lfs, run, key, place):
+    if place == "include":
+        lfs.git("config", "include.path", "more")
+    lfs.git("config", *(["-f", ".git/more"] if place == "include" else []), key, str(lfs.script))
+    lfs.marker.unlink(missing_ok=True)
+    result = run(*REPORTS, "--diff-base=main")
+    assert result.code == 2 and "Git LFS" in result.err and not lfs.marker.exists()
+    # Without a base, git is asked too, if a file is newer than the reports.
+    lines = "".join(f"DA:{n},1\n" for n in range(1, 4))
+    (lfs.path.parent / "c.lcov").write_text(f"SF:modified.js\n{lines}end_of_record\n")
+    os.utime(lfs.path.parent / "c.lcov", (1, 1))
+    os.utime(lfs.path.parent / "m.json", (1, 1))
+    main([f"--root={lfs.path}", f"--coverage={lfs.path.parent / 'c.lcov'}",
+          f"--mutation={lfs.path.parent / 'm.json'}", f"--out-dir={lfs.path.parent / 'out'}"])
+    assert not lfs.marker.exists()
+
+
+def test_an_extension_of_git_lfs_in_a_submodule_does_not_run(lfs, run, tmp_path):
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(lfs.path), str(other)], check=True, capture_output=True)
+    lfs.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(other), "lib")
+    lfs.commit()
+    lfs.git("branch", "-f", "main")
+    lib = lfs.path / "lib"
+    subprocess.run(["git", "config", "lfs.extension.x.clean", str(lfs.script)], cwd=lib, check=True)
+    (lfs.path / ".git/modules/lib/info").mkdir(exist_ok=True)
+    (lfs.path / ".git/modules/lib/info/attributes").write_text("*.js filter=lfs\n")
+    os.utime(lib / "same.js", (1, 1))
+    lfs.write("README.md", ["new"])
+    lfs.marker.unlink(missing_ok=True)
+    for mutation in (stryker({"same.js": [(1, "Killed")]}), stryker({})):
+        result = run(lcov({"lib/same.js": {1: 1}, "same.js": {1: 1}}), mutation, "--diff-base=main",
+                     "--max-weak-lines=0")
+        assert result.code == 2 and "Git LFS" in result.err and not lfs.marker.exists()
+
+
+def test_git_lfs_itself_keeps_working(lfs, tmp_path):
+    """Without its filter, each file that it keeps would look changed in a new clone."""
+    lfs.write("same.js", [f"same.js {line}".replace("line", "LOCAL") for line in LINES])
+    assert set(changed_lines(lfs.path, "main")) == {"modified.js"}
+    (tmp_path / "user").open("a").write(f'[lfs "extension.x"]\n\tclean = {lfs.script}\n')
+    changed_lines(lfs.path, "main")
+    assert lfs.marker.exists()  # An extension that the user sets is the user's decision.
+
+
+@pytest.mark.parametrize("entry", [".", "", "bin", "{root}", "{root}/bin", "{here}"])
+def test_git_is_not_taken_from_the_scanned_or_current_folder(changed, tmp_path, monkeypatch, entry):
+    here = tmp_path / "here"
+    for folder in (changed.path, changed.path / "bin", here, here / "bin"):
+        folder.mkdir(exist_ok=True)
+        (folder / "git").write_text(changed.script.read_text())
+        (folder / "git").chmod(0o755)
+    monkeypatch.chdir(here)
+    entry = entry.format(root=changed.path, here=here)
+    monkeypatch.setenv("PATH", f"{entry}{os.pathsep}{os.environ['PATH']}")
+    assert changed_lines(changed.path, "main")["modified.js"] == {3}
+    monkeypatch.setenv("PATH", entry)
+    with pytest.raises(InputError, match="PATH"):
+        changed_lines(changed.path, "main")
+    assert not changed.marker.exists()
+
+
+def test_the_name_of_git_on_windows(tmp_path, monkeypatch):
+    """Only the search. Nothing here shows that mutov runs on Windows."""
+    (tmp_path / "git.exe").write_text("")
+    (tmp_path / "git.exe").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(diff, "GIT", "git.exe")
+    assert diff.program(tmp_path / "root") == str(tmp_path / "git.exe")

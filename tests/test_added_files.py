@@ -2,6 +2,7 @@
 
 import json
 import random
+import re
 import subprocess
 from pathlib import Path
 
@@ -121,6 +122,114 @@ def test_a_copy_does_not_hide_a_survivor(project, copy):
         for limits in LIMITS:
             code, _, errors = project.run(*limits)
             assert code == 2 and repr(ONE) in errors and repr(copy) in errors
+            assert f"--path-map x/Foo.java={ONE}" in errors and f"={copy}" not in errors
+
+
+def aggregate(project, folder="report/target", manifests=("one", "two", "report"), ending="kt"):
+    """Modules, and the reports about all of them in one folder. Returns the changed file."""
+    changed = f"one/src/main/kotlin/x/Foo.{ending}"
+    lines, mutants = results([f"x/Foo.{ending}", f"x/Bar.{ending}"], f"x/Foo.{ending}")
+    files = {changed: LONG, f"two/src/main/kotlin/x/Bar.{ending}": LONG}
+    project.start(
+        files | {f"{name}/pom.xml": "" for name in manifests},
+        {f"{folder}/c.xml": jacoco(lines), f"{folder}/m.xml": pit(mutants)}, changed,
+    )
+    project.write({f"two/src/main/kotlin/x/Bar.{ending}": LONG.replace("line 4", "changed")})
+    return changed
+
+
+@pytest.mark.parametrize("ending", ["kt", "scala", "groovy", "java"])
+@pytest.mark.parametrize("folder, added, manifests", [
+    ("report/target", ["report/x/Foo."], ("one", "two", "report")),
+    ("reports", ["reports/pom.xml", "reports/x/Foo."], ("one", "two")),
+    ("reports", ["reports/pom.xml", "reports/x/Foo.", "reports/x/Bar."], ("one", "two")),
+])
+@pytest.mark.parametrize("text", ["x\n", LONG, "one\n" * 100])
+def test_a_file_in_the_folder_of_the_reports_hides_nothing(project, ending, folder, added, manifests, text):
+    changed = aggregate(project, folder, manifests, ending)
+    limits = "--max-weak-lines=0", "--min-mutation=80", "--min-coverage=80"
+    assert project.run(*limits)[0] == 1
+    added = [name + ending if name.endswith(".") else name for name in added]
+    project.write(dict.fromkeys(added, text))
+    for some in ([*limits], *LIMITS):
+        code, _, errors = project.run(*some)
+        assert code == 2 and "that the branch adds" in errors
+    # Without a limit it is a warning.
+    code, _, errors = project.run()
+    assert code == 0 and "warning" in errors and repr(changed) in errors
+    # The advice works, and never names the file that the branch added.
+    fixes = []
+    while (result := project.run(*limits, *fixes))[0] == 2:
+        fixes.append(f"--path-map={re.search(r'--path-map (.+?)[.] ', result[2])[1]}")
+        assert "=one/src/" in fixes[-1] or "=two/src/" in fixes[-1]
+    assert result[0] == 1 and len(fixes) == len(added) - (folder == "reports")
+
+
+@pytest.mark.parametrize("folder, manifests", [
+    ("report/target", ("one", "two", "report")), ("reports", ("one", "two")),
+])
+def test_a_copy_of_a_good_file_does_not_raise_the_score(project, folder, manifests):
+    """Nothing changed in Bar, so its killed mutants do not count. As a new file, all of them would."""
+    aggregate(project, folder, manifests)
+    project.git("checkout", "two")
+    project.git("branch", "-f", "main")
+    copy = f"{folder.split('/')[0]}/x/Bar.kt"
+    project.write({copy: LONG} | ({} if "report" in manifests else {"reports/pom.xml": ""}))
+    for limit in ("--min-mutation=80", "--min-covered-mutation=80"):
+        code, _, errors = project.run(limit)
+        assert code == 2 and repr(copy) in errors and "'two/src/main/kotlin/x/Bar.kt'" in errors
+    assert project.run("--max-weak-lines=0")[0] == 1
+    assert project.run("--max-weak-lines=1", "--min-coverage=80")[0] == 0
+
+
+def test_a_new_package_alone_needs_no_other_reports(project):
+    files, reports, _ = monorepo("")
+    old = {n: t for n, t in files.items() if "/c/" not in n}
+    project.start(old, {n: t for n, t in reports.items() if "/c/" in n}, "README.md")
+    project.write({n: t for n, t in files.items() if n not in old})
+    code, found, errors = project.run("--min-mutation=80", "--min-coverage=80")
+    assert code == 0 and "packages/c/src/index.js" in found and "not applied" not in errors
+
+
+def test_an_added_file_does_not_settle_what_was_unclear(project):
+    """The file that changed is one of two that the path could mean."""
+    changed = aggregate(project)
+    project.write({"two/src/main/kotlin/x/Foo.kt": LONG})
+    project.git("add", "two")
+    project.git("commit", "-qm", "2")
+    project.git("branch", "-f", "main")
+    project.write({changed: LONG.replace("line 2", "again")})
+    assert project.run("--max-weak-lines=0")[0] == 2
+    project.write({"report/x/Foo.kt": "x\n"})
+    code, _, errors = project.run("--max-weak-lines=0")
+    assert code == 2 and repr(changed) in errors
+
+
+@pytest.mark.parametrize("package, code", [("package p", 2), ("package p.q", 1), ("package `p`", 2)])
+def test_an_added_file_does_not_take_a_path_that_fitted_nothing(project, package, code):
+    """Kotlin allows a file of the package p outside of a folder p."""
+    lines, mutants = results(["p/Foo.kt", "p/Bar.kt"], "p/Foo.kt")
+    changed = "src/main/kotlin/Foo.kt"
+    project.start({changed: f"{package}\n{LONG}", "src/main/kotlin/p/Bar.kt": LONG},
+                  {"c.xml": jacoco(lines), "m.xml": pit(mutants)}, "src/main/kotlin/p/Bar.kt")
+    project.write({changed: f"{package}\nchanged\n{LONG}"})
+    assert project.run("--max-weak-lines=0")[0] == 2
+    project.write({"src/main/kotlin/p/Foo.kt": LONG})
+    found, _, errors = project.run("--max-weak-lines=0")
+    assert found == code and (repr(changed) in errors) == (code == 2)
+
+
+@pytest.mark.parametrize("others", ["a", "ab"])
+def test_a_new_package_beside_a_changed_file_of_the_same_name(project, others):
+    """The reports of the older package are there and have its file, so the new ones mean another."""
+    files, reports, change = monorepo("")
+    del files["src/index.js"], files["package.json"]
+    here = {n: t for n, t in files.items() if n.split("/")[1] in others}
+    project.start(here, reports, change)
+    project.write({n: t for n, t in files.items() if n not in here})
+    code, found, errors = project.run("--max-weak-lines=0")
+    assert code == 1 and {"packages/a/src/index.js", "packages/c/src/index.js"} <= set(found)
+    assert "could" not in errors
 
 
 def test_a_copy_that_was_there_before(project):
@@ -188,7 +297,9 @@ def test_two_package_reports_in_one_folder(project, folder):
     ("tool.cfg", 0), ("a.ini", 0), ("requirements.txt", 0), ("requirements-dev.txt", 0),
     ("composer.lock", 0), ("yarn.lock", 0), ("go.sum", 0), ("pom.xml", 0), ("a.properties", 0),
     (".editorconfig", 0), (".npmrc", 0), (".env.example", 0), (".vscode/settings.json", 0),
-    ("Dockerfile", 0), ("docker/Dockerfile.dev", 0), ("api.dockerfile", 0), ("Jenkinsfile", 0),
+    ("dockerfile.go", 1), ("Dockerfile.rb", 1), ("Dockerfile.sh", 1), (".env.sh", 1), (".env.go", 1),
+    (".env.unknown", 1), (".env.local", 0), (".env.production.local", 0), (".env.dist", 0),
+    ("Dockerfile", 0), ("docker/Dockerfile.dev", 0), ("Containerfile.prod", 0), ("api.dockerfile", 0), ("Jenkinsfile", 0),
 ])
 def test_an_empty_mutation_report(project, name, code):
     project.start({"src/a.js": LONG}, {
@@ -260,6 +371,14 @@ def aggregated():
     return MODULES | GRADLE, {"build/c.xml": jacoco(lines), "build/m.xml": pit(mutants)}, ONE
 
 
+def kotlin():
+    lines, mutants = results(["x/Foo.kt", "x/Bar.kt"], "x/Foo.kt")
+    files = {f"{name}/pom.xml": "" for name in ("one", "two", "report")}
+    files |= {"one/src/main/kotlin/x/Foo.kt": LONG, "two/src/main/kotlin/x/Bar.kt": LONG}
+    reports = {"report/target/c.xml": jacoco(lines), "report/target/m.xml": pit(mutants)}
+    return files, reports, "one/src/main/kotlin/x/Foo.kt"
+
+
 def container(count, folder="/app/"):
     names = [f"src/f{n}.js" for n in range(count)] + ["index.js"]
     lines, mutants = results([folder + name for name in names], f"{folder}src/f0.js")
@@ -274,6 +393,7 @@ ORDINARY = {
     "monorepo": lambda: monorepo(""), "monorepo in a container": lambda: monorepo("/app/"),
     "monorepo without manifests": lambda: monorepo("", False),
     "maven": maven, "gradle, one report": aggregated,
+    "kotlin with a module for the reports": kotlin,
 }
 
 
@@ -321,7 +441,7 @@ def test_added_files_never_turn_the_gate_green(project, name, seed):
             end = file.split("/")[choose.randrange(len(file.split("/"))):]
             path = folder + choose.choice([file, "/".join(end)])
             clash = any(str(p) in files for p in Path(path).parents)
-            if Path(path).name in ("package.json", "pom.xml", "build.gradle") or clash:
+            if clash:
                 continue
             if not (project.root / path).exists():
                 added[path] = choose.choice(["", "x\n", LONG, "\n" * 30, LONG * 2])

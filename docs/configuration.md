@@ -72,7 +72,7 @@ With `--diff-base`, all thresholds pass if the branch changed nothing that the r
 warning: No changed line is in the reports, so the thresholds were not applied.
 ```
 
-The mutation report may then be empty, because some teams mutate only the changed files. This holds only if just documentation, images, and settings or data files changed, such as `README.md`, `ci.yml`, `package.json` or a `Dockerfile`. The warning says which kinds. If any other file changed too, also one of a kind that mutov does not know, an empty report fails. A coverage report without measured lines always fails.
+The mutation report may then be empty, because some teams mutate only the changed files. This holds only if just documentation, images, and settings or data files changed, such as `README.md`, `ci.yml`, `package.json` or a `Dockerfile`. The warning says which kinds. If any other file changed too, also one of a kind that mutov does not know, an empty report fails. So does a submodule that changed, because it can hold code. A coverage report without measured lines always fails.
 
 If the branch changed source files that are in neither report, mutov warns and names them.
 

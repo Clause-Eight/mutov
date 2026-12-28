@@ -8,6 +8,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import TypeVar
 
+from mutov.evidence import is_in_package
 from mutov.formats import COVERAGE, MUTATION, MUTMUT, choose
 from mutov.locate import MOST_FILES, Meanings, Origin, Places
 from mutov.model import (
@@ -54,6 +55,12 @@ class Reader:
         """The same for paths where the root is likely, but not certain."""
         self._lost: set[str] = set()
         """Paths in the results that nothing below the root explains."""
+        self._taken: list[tuple[str, str, str, list[str], bool]] = []
+        """Paths that mean a file that the change adds, and could mean others without it: the kind of
+        the report, the path, the added file, the others, and whether it is a path of a package."""
+        self._claimed: dict[str, set[str]] = {}
+        """For each kind of report, the other files that its reports are surely about."""
+        self._added = frozenset(added)
         self._counts: dict[str, int] = {}
         self._sure: set[str] = set()
         """Paths in the results whose start is known, so another path is another file."""
@@ -204,6 +211,13 @@ class Reader:
             places.found[path]: files for path, files in places.doubtful.items() if path in places.found
         }
         self._warn_about_places(report, places)
+        self._taken += [
+            (kind, path, places.found[path], files, path in modules)
+            for path, files in places.taken.items()
+        ]
+        self._claimed.setdefault(kind, set()).update(
+            exact, (file for path, file in places.found.items() if path not in places.taken)
+        )
         for path, files in places.unclear.items():
             name = f"{path} ({kind}, unclear place)"
             self.unclear[name] = sorted(set(self.unclear.get(name, [])) | set(files))
@@ -238,6 +252,37 @@ class Reader:
                     f"The thresholds need to know which file {path!r} in the reports is. "
                     f"{self._explain(path, files)}"
                 )
+
+    def taken(self, changed: Collection[str], known: Collection[str]) -> list[str]:
+        """What is open if an added file took the path of one that changed too. Then its results
+        would leave the gate. It is not open if another report has the older file.
+        known: the files in the reports."""
+        problems = []
+        for kind, path, new, files, is_packaged in self._taken:
+            others = [file for file in files if file in changed]
+            if not files and is_packaged:
+                others = [
+                    file for file in sorted(set(changed) - set(known) - self._added)
+                    if posixpath.basename(file) == posixpath.basename(path)
+                    and is_in_package(read_inside(self.root, file) or "", _package(path))
+                ]
+            if any(file not in self._claimed[kind] for file in others):
+                problems.append(self._explain(path, sorted({new, *files, *others})))
+        return problems
+
+    def raising(self) -> dict[str, str]:
+        """The same for older files that did not change: their good results would count for the added
+        file. Each added file with what is open."""
+        return {
+            new: self._explain(path, sorted({new, *files}))
+            for kind, path, new, files, _ in self._taken if set(files) - self._claimed[kind]
+        }
+
+    def refuse_taken(self, changed: Collection[str], known: Collection[str]) -> None:
+        if problems := self.taken(changed, known):
+            raise InputError(
+                f"A file that the branch adds makes a path in the reports unclear. {problems[0]}"
+            )
 
     def lost_among(self, files: Collection[str]) -> list[str]:
         """Those of the files that a path without a known place could mean."""
@@ -322,6 +367,8 @@ class Reader:
 
     def _advice(self, path: str, places: Sequence[str]) -> str:
         """What to do about an unclear path."""
+        # Nobody should be told to choose the copy that hides a change.
+        places = sorted(places, key=lambda place: (place in self._added, place))
         if path in self._in_several_sources:
             return "write one report per source folder, instead of one for all of them"
         apart = self._locate.separately(place[: -common_end(path, place) or None] for place in places)
@@ -359,6 +406,10 @@ class Reader:
                 f"There are more than {MOST_FILES} files below --root, so mutov did not search "
                 "them for the files in the reports. Use a smaller --root, or --path-map FROM=TO."
             )
+
+
+def _package(path: str) -> str:
+    return posixpath.dirname(path).replace("/", ".")
 
 
 def _map_advice(path: str, places: Sequence[str]) -> str:

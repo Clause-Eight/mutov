@@ -23,8 +23,11 @@ SETTINGS_NAMES = frozenset(
     ".sdkmanrc .yarnrc .browserslistrc .prettierrc .prettierignore .eslintrc .eslintignore "
     ".stylelintrc .babelrc .swcrc .flake8 .pylintrc .coveragerc .mailmap".split()
 )
-# .env.example and Dockerfile.dev, but not dockerfile.js.
-VARIANT = re.compile(r"(\.env|dockerfile|containerfile)\.[\w-]+")
+# .env.example and Dockerfile.dev. Another ending can be that of a programming language.
+VARIANT = re.compile(
+    r"(\.env|dockerfile|containerfile)(\.(example|sample|template|dist|defaults?|local|dev|develop|"
+    r"development|test|testing|ci|qa|stage|staging|prod|production|release|debug|build|base))+"
+)
 CODE = frozenset(
     ".js .mjs .cjs .jsx .ts .tsx .mts .cts .vue .svelte .php .py .java .kt .scala .groovy .cs".split()
 )
@@ -38,7 +41,7 @@ def kind_of(path: str) -> str | None:
         return None
     if name in SETTINGS_NAMES or re.match(r"(requirements|constraints).*\.txt$", name):
         return SETTINGS
-    if VARIANT.fullmatch(name) and ending not in CODE:
+    if VARIANT.fullmatch(name):
         return SETTINGS
     # Settings can be code: x.dist is what its first ending says.
     if ending == ".dist":

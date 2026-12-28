@@ -62,6 +62,9 @@ class Places:
     """Paths without any such file, whose start is unknown."""
     doubtful: dict[str, list[str]] = field(default_factory=dict)
     """Found below the root, but the whole report would fit other folders too."""
+    taken: dict[str, list[str]] = field(default_factory=dict)
+    """Found only because the change adds that file: each with the files that the path could mean
+    without it. Empty if there was none."""
 
 
 class Locator:
@@ -247,8 +250,8 @@ class Locator:
 
     def separately(self, folders: Iterable[str]) -> str:
         """What to do about packages with the same paths. --path-map would not help, because it
-        changes the paths of all reports."""
-        parts = [folder.strip("/").split("/") for folder in sorted(folders)]
+        changes the paths of all reports. folders: the best example first."""
+        parts = [folder.strip("/").split("/") for folder in folders]
         # one/src/main/java and two/src/main/java are the packages one and two.
         while len(parts) > 1 and all(parts) and len({part[-1] for part in parts}) == 1:
             parts = [part[:-1] for part in parts]
@@ -320,13 +323,20 @@ class Meanings:
                 continue
             if old in self._deleted and new in self._added:
                 continue  # The file moved, and all of the new one counts as changed.
-            if not self._is_new_package(path, old, new, origin):
+            if self._is_new_package(path, old, new, origin):
+                places.taken[path] = [old]
+            else:
                 del places.found[path]
                 places.unclear[path] = sorted([old, new])
         for path, files in before.unclear.items():
             if path in places.found and self._deleted.intersection(files):
                 del places.found[path]
                 places.unclear[path] = files
+            elif path in places.found:
+                places.taken[path] = files
+        places.taken |= {
+            path: [] for path in before.lost if places.found.get(path) in self._added
+        }
         return places
 
     def _is_new_package(self, path: str, old: str, new: str, origin: Origin) -> bool:

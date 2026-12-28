@@ -72,6 +72,12 @@ The same problem with a threshold set, so mutov stops with exit code 2. It often
 
 If the message lists only one file, the path fits no file where the report starts, but it fits that one. If it is the right file, use the `--path-map` in the message. If not, the file is gone, so run both tools again.
 
+If the message starts with "A file that the branch adds", the path would mean that new file now, but without it the path means another file, which the branch changed too. Copy the `--path-map` if it names the right file. If the new file belongs to a new package, give mutov the reports of the older package as well, or run it once per package.
+
+**`This repository sets ..., a command that Git LFS would run`**
+
+mutov does not run commands that a repository brings. [Why](../SECURITY.md#commands-in-the-settings-of-a-repository). If the setting is yours, move it to your global git settings.
+
 **`... matches several files in the ... equally well`**
 
 The same problem, for files that are not below `--root`. If the other report is about only one of the files, choose it with the `--path-map` in the message. If it is about several packages, run mutov once per package.

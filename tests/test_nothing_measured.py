@@ -225,6 +225,47 @@ def test_a_changed_submodule_is_not_a_change_without_code(docs, run, tmp_path):
     assert result.code == 0 and SAID in result.err
 
 
+@pytest.fixture
+def module(docs, tmp_path):
+    """A repository whose main has a submodule lib, and a function for git in that submodule."""
+    import subprocess
+
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(docs.path), str(other)], check=True, capture_output=True)
+    docs.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(other), "lib")
+    docs.commit()
+
+    def git(*arguments):
+        subprocess.run(["git", *arguments], cwd=docs.path / "lib", check=True, capture_output=True)
+    return git
+
+
+@pytest.mark.parametrize("change", ["added", "moved", "edited", "new file", "removed", "not added"])
+def test_without_mutants_a_changed_submodule_is_possible_code(docs, module, run, change):
+    lib = docs.path / "lib"
+    if change != "added":
+        docs.git("branch", "-f", "main")
+        docs.write("README.md", ["newer"])
+        assert run(COVERAGE, stryker({}), SINCE, *ALL).code == 0
+    if change == "moved":
+        (lib / "same.js").write_text("other\n")
+        module("commit", "-qam", "x")
+        docs.commit()
+    elif change == "edited":
+        (lib / "same.js").write_text("other\n")
+    elif change == "new file":
+        (lib / "g.js").write_text("x\n")
+    elif change == "removed":
+        docs.git("rm", "-qf", "lib")
+    elif change == "not added":
+        module("clone", "-q", str(lib), str(docs.path / "nested"))
+    name = "nested" if change == "not added" else "lib"
+    for limit in ALL:
+        result = run(COVERAGE, stryker({}), SINCE, limit)
+        assert result.code == 1 and "not applied" not in result.err
+        assert "submodule" in result.err and repr(name) in result.err
+
+
 def test_files_marked_as_unchanged_are_not_proof(docs, run):
     docs.git("update-index", "--assume-unchanged", "modified.js")
     docs.write("modified.js", ["changed"])

@@ -1,5 +1,6 @@
 """Thresholds for CI."""
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -27,6 +28,20 @@ def has_measured_lines(result: Result) -> bool:
         totals.coverable_lines or totals.detected or totals.undetected or result.missed_on_unchanged
         or any(file.mutants for file in result.files)
     )
+
+
+def depends_on(result: Result, limits: Limits, paths: Collection[str]) -> bool:
+    """Whether a percentage is reached only with the results of these files."""
+    rest = Counts()
+    for file in result.files:
+        if file.path not in paths:
+            rest += file.counts
+    judged = rest.detected + rest.undetected
+    return bool(failures(rest, Limits(
+        limits.min_coverage if rest.coverable_lines else None,
+        limits.min_mutation if judged else None,
+        limits.min_covered_mutation if rest.detected + rest.survived else None,
+    )))
 
 
 def failures(totals: Counts, limits: Limits) -> list[str]:
