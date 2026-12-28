@@ -7,17 +7,19 @@ sorting, filtering and stepping from one missed change to the next.
 import base64
 import hashlib
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from html import escape
 
+from mutov.findings import Finding
 from mutov.merge import Counts, Line, MergedFile, Result
 from mutov.model import FileStatus, LineState, Mutant, Status
 from mutov.parsers.mutmut import MUTATOR as MUTMUT
-from mutov.paths import Matches
+from mutov.paths import Matches, is_too_long
 from mutov.render import percent
 from mutov.render.brand import ICON_LINK, WORDMARK
 from mutov.render.change import Change, describe, in_words
+from mutov.render.listed import listed
 from mutov.render.verdict import verdict
 
 STATES = (LineState.VERIFIED, LineState.WEAK, LineState.UNJUDGED, LineState.UNCOVERED)
@@ -243,7 +245,10 @@ class Folder:
 
 def _folders(files: Iterable[MergedFile]) -> list[Folder]:
     """All folders, the starting one first. It is the deepest one that holds every file."""
-    split = [(file.path.split("/"), file) for file in files]
+    split = [
+        # Such a path cannot exist, and each of its many folders would get a page.
+        ([file.path] if is_too_long(file.path) else file.path.split("/"), file) for file in files
+    ]
     shared: list[str] = []
     for parts in zip(*(path[:-1] for path, _ in split)):
         if len(set(parts)) > 1:
@@ -418,8 +423,8 @@ def _missed_view(
     result: Result, top: Folder, numbered: dict[str, int], sources: Mapping[str, str],
     with_source: bool, scope: str,
 ) -> str:
-    """The changes missed on lines that tests run, and then those on lines without coverage data,
-    in the order that mutov.findings states."""
+    """The changes missed on lines that tests run, then lines with changes that no test reaches, and
+    then those on lines without coverage data. The order is that of mutov.render.listed."""
     weak: list[Missed] = []
     unmeasured: list[Missed] = []
     not_run = 0
@@ -437,31 +442,50 @@ def _missed_view(
             else:
                 not_run += len(mutants)
 
-    def table(found: list[Missed]) -> str:
+    survived = {(path, line) for path, line, _ in weak}
+    unreached = [one for one in listed(result, []) if (one.path, one.line) not in survived]
+
+    def table(found: list[Missed], unreached: Sequence[Finding] = ()) -> str:
         found.sort(key=lambda one: (-len(one[2]), one[0], one[1]))
-        texts = {path: _text(sources.get(path), with_source) for path, _, _ in found}
+        paths = {path for path, _, _ in found} | {one.path for one in unreached}
+        texts = {path: _text(sources.get(path), with_source) for path in paths}
         return (
             '<table class="found"><thead><tr><th scope="col">Line</th>'
             '<th scope="col">Change</th></tr></thead><tbody>'
             + "".join(
                 _missed_row(
-                    path, top.inside(path), numbered[path], line, texts[path], mutants, with_source
+                    path, top.inside(path), numbered[path], line, texts[path],
+                    "".join(_mutant(mutant, texts[path], with_source) for mutant in mutants),
                 )
                 for path, line, mutants in found
+            )
+            + "".join(
+                _missed_row(
+                    one.path, top.inside(one.path), numbered[one.path], one.line, texts[one.path],
+                    f'<div class="mutant unrun"><span class="text">{_code(one.sentence)}</span>'
+                    f"{_label(one.mutator)}</div>",
+                )
+                for one in unreached
             )
             + "</tbody></table>"
         )
 
-    note = f"{_tally(weak)} that they run. Lines with most missed changes first." if weak else (
-        _code(verdict(result))
-    )
+    notes = [f"{_tally(weak)} that they run. Lines with most missed changes first."] if weak else []
+    if unreached:
+        where = f"{len(unreached)} more" if weak else str(len(unreached))
+        notes.append(
+            f"No test reaches the changes on {where} {'line' if len(unreached) == 1 else 'lines'} "
+            "that tests run."
+        )
+    has_weak = bool(notes)
+    note = " ".join(notes) or _code(verdict(result))
     if not_run:
         note += f" Not listed: {_count(not_run, 'missed change')} on lines that no test runs."
     return (
         f'<section class="view" id="missed">{_crumbs([top], "Missed changes")}'
-        f'{scope if weak else _base(result)}<p class="note">{note}</p>'
-        + (_filter() if weak or unmeasured else "")
-        + (table(weak) if weak else "")
+        f'{scope if has_weak else _base(result)}<p class="note">{note}</p>'
+        + (_filter() if has_weak or unmeasured else "")
+        + (table(weak, unreached) if has_weak else "")
         + (
             f'<h2 id="no-data">No coverage data for these lines</h2><p class="note">'
             f"{_tally(unmeasured)}.</p>{table(unmeasured)}"
@@ -477,14 +501,13 @@ def _tally(found: list[Missed]) -> str:
 
 
 def _missed_row(
-    path: str, name: str, file: int, line: int, text: list[str], mutants: list[Mutant],
-    with_source: bool,
+    path: str, name: str, file: int, line: int, text: list[str], changes: str
 ) -> str:
     code = f"<pre>{_code(text[line - 1].strip())}</pre>" if line <= len(text) else ""
     shown = _code(name).replace("/", "/<wbr>")
     return (
         f'<tr><td data-v="{_code(path)}"><a href="#f{file}-{line}">{shown}:{line}</a></td>'
-        f"<td>{code}{''.join(_mutant(mutant, text, with_source) for mutant in mutants)}</td></tr>"
+        f"<td>{code}{changes}</td></tr>"
     )
 
 
@@ -724,10 +747,13 @@ def _mutant(mutant: Mutant, text: list[str], with_source: bool) -> str:
     css = {Status.SURVIVED: "mutant", Status.NO_COVERAGE: "mutant unrun"}.get(
         mutant.status, "mutant caught"
     )
-    # mutmut does not name its mutators, and its own name says nothing about the change.
-    label = "" if mutant.mutator == MUTMUT else f"<small{hint}>{_code(mutant.mutator)}</small>"
     shown = _change(result, change, about, with_source, mutant.replacement is not None)
-    return f'<div class="{css}">{shown}{label}</div>'
+    return f'<div class="{css}">{shown}{_label(mutant.mutator, hint)}</div>'
+
+
+def _label(mutator: str, hint: str = "") -> str:
+    # mutmut does not name its mutators, and its own name says nothing about the change.
+    return "" if mutator == MUTMUT else f"<small{hint}>{_code(mutator)}</small>"
 
 
 def _change(

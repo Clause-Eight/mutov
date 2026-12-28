@@ -126,6 +126,8 @@ class FileMutation:
     source: str | None = None
     fits: list[Callable[[str], bool]] = field(default_factory=list)
     """For each report with evidence: whether it can have been made from a given source."""
+    is_comparable: bool = False
+    """The evidence is the code itself, so an edit does not stay hidden."""
 
 
 @dataclass

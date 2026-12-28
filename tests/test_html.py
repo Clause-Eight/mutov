@@ -11,6 +11,7 @@ from mutov.merge import merge
 from mutov.model import FileCoverage, FileMutation, Mutant, Status
 from mutov.paths import match
 from mutov.render import brand, html
+from mutov.render.listed import listed
 
 ASSETS = Path(__file__).parent.parent / "assets"
 
@@ -79,6 +80,32 @@ def test_only_missed_changes_without_coverage_data():
     page = view(whole, "missed")
     assert "Still passes" in page and "Tests missed no changes" not in page
     assert "no-data" not in page_of({"a.js": ({1: 1}, [mutant(1)])})
+
+
+def test_weak_lines_that_no_test_reaches_are_listed():
+    unrun = Status.NO_COVERAGE
+    files = {
+        "b.js": ({1: 1, 2: 1, 3: 0}, [mutant(1), mutant(1, unrun), mutant(3, unrun)]),
+        "a.js": ({4: 1, 5: 1}, [mutant(5, unrun), mutant(5, unrun, description="x"), mutant(4, unrun), mutant(9)]),
+    }
+    result, matches = result_of(files)
+    page = view(html.render(result, matches, {"a.js": "\n" * 3 + "four\nfive <b>\n"}), "missed")
+    wanted = listed(result, findings(result, {}))
+    places = re.findall(r'<a href="#f\d-\d">([^<]+)</a>', page)
+    assert places == [f"{f.path}:{f.line}" for f in wanted] == ["b.js:1", "a.js:4", "a.js:5", "a.js:9"]
+    for entry in wanted[1:3]:
+        assert f'<span class="text">{entry.sentence}</span><small>Any</small>' in page
+    assert "reaches 2 changes on this line" in page and "<pre>five &lt;b&gt;</pre>" in page
+    assert "Tests missed 1 change on 1 line that they run." in page
+    assert "No test reaches the changes on 2 more lines that tests run." in page
+
+
+def test_only_weak_lines_that_no_test_reaches():
+    files = {"a.js": ({1: 1, 2: 1}, [mutant(1, Status.NO_COVERAGE), mutant(2)])}
+    page = view(page_of(files, is_ignored=lambda path, one: one.start_line == 2), "missed")
+    assert "No test reaches the changes on 1 line that tests run." in page
+    assert "no finding to show" not in page and page.count("left out by --ignore") == 1
+    assert page.count("<tr>") == 2 and "Filter files" in page
 
 
 def test_nothing_missed():

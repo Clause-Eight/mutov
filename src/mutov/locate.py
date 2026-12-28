@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
 
-from mutov.paths import is_absolute, on_disk, one_form
+from mutov.paths import is_absolute, is_too_long, on_disk, one_form
 from mutov.words import quoted
 
 SKIPPED = frozenset(
@@ -111,7 +111,7 @@ class Locator:
         return places
 
     def exists(self, path: str) -> bool:
-        if is_absolute(path) or ".." in path.split("/") or "\0" in path or path in self._without:
+        if is_too_long(path) or is_absolute(path) or ".." in path.split("/") or "\0" in path or path in self._without:
             return False
         if path in self._deleted:
             return True

@@ -105,6 +105,8 @@ If you change code and do not run the tools again, the reports describe code tha
 
 For Kotlin, Scala and Groovy, line numbers prove even less, so mutov does not check for lines after the end of the file.
 
+For the reports in the last row, mutov also looks at the time of each source file. If somebody edited the file after the report was written, it prints a warning, but no threshold fails. In a git repository, git must show that edit too: not committed yet, or committed after the report. So a fresh checkout beside the downloaded reports of an earlier job causes no warning. Files that git ignores are left out, and code that a pull brings from older commits is not noticed.
+
 mutov always warns when it sees an old report. With a threshold set, it also [fails](configuration.md#exit-codes). Changed tests are never noticed, because no report holds them.
 
 ## When the reports disagree

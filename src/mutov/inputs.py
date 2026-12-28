@@ -66,6 +66,8 @@ class Reader:
         """Reports without any mutant."""
         self.without_result: dict[Path, Counter[Status]] = {}
         """Reports with mutants of which none has a result, and what they have instead."""
+        self._times: dict[str, dict[str, float]] = {"coverage": {}, "mutation": {}}
+        """When the oldest report about a file was written, for reports that hold no code."""
 
     def coverage(self, paths: Sequence[Path], chosen: str | None) -> dict[str, FileCoverage]:
         self._counts["coverage"] = len(paths)
@@ -81,6 +83,7 @@ class Reader:
                 files.setdefault(place, FileCoverage()).add_run(report.files[name])
             for name, coverage in self._aligned(total, files, "coverage").items():
                 total.setdefault(name, FileCoverage()).add_run(coverage)
+                self._note_time("coverage", name, path)
         return total
 
     def mutation(self, paths: Sequence[Path], chosen: str | None) -> dict[str, FileMutation]:
@@ -106,10 +109,14 @@ class Reader:
             origin = Origin(homes, is_from_root, report.modules)
             for name, place in self._places(path, names, origin, "mutation").items():
                 mutation = report.files[name]
-                file = files.setdefault(place, FileMutation(source=mutation.source))
+                file = files.setdefault(
+                    place, FileMutation(source=mutation.source, is_comparable=mutation.is_comparable)
+                )
                 file.mutants.extend(mutation.mutants)
                 file.fits.extend(mutation.fits)
             for name, mutation in self._aligned(total, files, "mutation").items():
+                if not mutation.is_comparable:
+                    self._note_time("mutation", name, path)
                 if name not in total:
                     total[name] = mutation
                     continue
@@ -118,7 +125,7 @@ class Reader:
                     differing.append(name)
                 total[name] = FileMutation(
                     _join(before.mutants, mutation.mutants), before.source or mutation.source,
-                    before.fits + mutation.fits,
+                    before.fits + mutation.fits, before.is_comparable and mutation.is_comparable,
                 )
         if self.empty_mutation and len(self.empty_mutation) < len(paths):
             # Honest for a package with only types, for example. Stryker writes such a report.
@@ -135,6 +142,21 @@ class Reader:
                 "name in several packages. Then run mutov once per package."
             )
         return total
+
+    def _note_time(self, kind: str, name: str, report: Path) -> None:
+        times = self._times[kind]
+        try:
+            times[name] = min(report.stat().st_mtime, times.get(name, float("inf")))
+        except OSError:  # Gone since it was read.
+            pass
+
+    def written(self, covered: str | None, mutated: str | None) -> float | None:
+        """When the oldest report about a file was written, unless its code can be compared: a tool
+        that changes the file in place gives it a new time."""
+        times = self._times["mutation"].get(mutated or ""), self._times["coverage"].get(covered or "")
+        if mutated and times[0] is None:
+            return None
+        return min((time for time in times if time is not None), default=None)
 
     def match(self, coverage: Iterable[str], mutation: Iterable[str]) -> Matches:
         matches = match(

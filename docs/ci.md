@@ -12,7 +12,7 @@ A red build on day one makes people turn a tool off. We suggest three steps:
 
 ### Block later
 
-A pull request that changes only documentation passes every threshold, because mutov looks only at code. [The details](configuration.md#when-only-documentation-changed).
+A pull request that changes no code, for example only documentation or `ci.yml`, passes every threshold, because mutov looks only at code. [The details](configuration.md#when-no-code-changed).
 
 For code, prefer `max-weak-lines` in pull requests. Percentages jump in small changes: one missed mutant of two is already 50%. And if the changed lines have no mutants, the mutation score is `n/a`, which fails a threshold on it.
 
@@ -50,7 +50,7 @@ jobs:
           path: mutov-report
 ```
 
-You get one comment that is kept up to date, a job summary, and annotations on the first 10 lines with a missed change (GitHub shows no more per step). `fetch-depth: 0` lets mutov find where the branch started.
+You get one comment that is kept up to date, a job summary, and annotations on the first 10 lines with a missed change (GitHub shows no more per step). `fetch-depth: 0` lets mutov find where the branch started. Do not set `filter` in the checkout (a partial clone): mutov never lets git fetch missing objects, so `diff-base` would fail. If you need one, run `git fetch --refetch --no-filter` first.
 
 The artifact holds your source code. In a public repository anyone can download it. In a private one, everyone with read access can.
 

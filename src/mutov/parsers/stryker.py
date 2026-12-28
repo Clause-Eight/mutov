@@ -72,7 +72,7 @@ def _file(path: str, about: Any, tool: Any, unknown: Counter[str]) -> FileMutati
     # A file with mutants cannot be empty, so an empty source is a missing one.
     if not isinstance(source, str) or not source:
         return FileMutation(mutants)
-    return FileMutation(mutants, source, [made_from(source)])
+    return FileMutation(mutants, source, [made_from(source)], is_comparable=True)
 
 
 def _mutant(path: str, index: int, about: Any, tool: Any) -> Mutant:

@@ -64,7 +64,7 @@ With any threshold set, these fail too (exit code 1), because a broken or forgot
 - a mutation report without mutants, or in which no mutant has a result
 - [old reports](how-it-works.md#old-reports), if mutov can see it. With `--diff-base`, only files that the branch changed count. Without it, every file in the reports counts.
 
-### When only documentation changed
+### When no code changed
 
 With `--diff-base`, all thresholds pass if the branch changed nothing that the reports measure, and mutov says so:
 
@@ -72,7 +72,7 @@ With `--diff-base`, all thresholds pass if the branch changed nothing that the r
 warning: No changed line is in the reports, so the thresholds were not applied.
 ```
 
-The mutation report may then be empty, because some teams mutate only the changed files. This holds only if just documentation and images changed. If a file such as `ci.yml` changed too, an empty report fails. A coverage report without measured lines always fails.
+The mutation report may then be empty, because some teams mutate only the changed files. This holds only if just documentation, images, and settings or data files changed, such as `README.md`, `ci.yml`, `package.json` or a `Dockerfile`. The warning says which kinds. If any other file changed too, also one of a kind that mutov does not know, an empty report fails. A coverage report without measured lines always fails.
 
 If the branch changed source files that are in neither report, mutov warns and names them.
 

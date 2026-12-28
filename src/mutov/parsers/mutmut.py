@@ -71,7 +71,7 @@ def parse(folder: Path, read_mutated: Read, read_source: Read) -> MutationReport
         file = _File(path, about, read_mutated(path) or "", read_source(path))
         mutants = file.mutants(codes)
         lost += sum(1 for mutant in mutants if not mutant.start_line)
-        report.files[path] = FileMutation(mutants, fits=[file.fits])
+        report.files[path] = FileMutation(mutants, fits=[file.fits], is_comparable=True)
     if lost:
         report.warnings.append(
             f"{count(lost, 'mutant of mutmut has', 'mutants of mutmut have')} no known line, because "

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import lcov, stryker
+from mutov import cli, diff, inputs, locate, paths
 from mutov.cli import main
 from test_diff import SETTINGS
 
@@ -179,8 +180,15 @@ def test_two_package_reports_in_one_folder(project, folder):
 
 
 @pytest.mark.parametrize("name, code", [
-    ("src/new.ts", 1), ("tool.cfg", 1), ("requirements.txt", 1), ("Makefile", 1),
-    ("docs/a.md", 0), ("docs/a.png", 0), ("LICENSE", 0),
+    ("src/new.ts", 1), ("Makefile", 1), ("CMakeLists.txt", 1), ("a.unknown", 1), ("unknown", 1),
+    (".github/scripts/a.js", 1), ("vite.config.ts", 1), ("build.gradle", 1), ("a.sh", 1), ("a.sql", 1),
+    (".eslintrc.cjs", 1), (".unknown", 1), ("config.yml.erb", 1), ("dockerfile.js", 1),
+    ("docs/a.md", 0), ("docs/a.png", 0), ("LICENSE", 0), ("notes.txt", 0),
+    (".github/workflows/ci.yml", 0), ("a.YAML", 0), ("package.json", 0), ("Cargo.toml", 0),
+    ("tool.cfg", 0), ("a.ini", 0), ("requirements.txt", 0), ("requirements-dev.txt", 0),
+    ("composer.lock", 0), ("yarn.lock", 0), ("go.sum", 0), ("pom.xml", 0), ("a.properties", 0),
+    (".editorconfig", 0), (".npmrc", 0), (".env.example", 0), (".vscode/settings.json", 0),
+    ("Dockerfile", 0), ("docker/Dockerfile.dev", 0), ("api.dockerfile", 0), ("Jenkinsfile", 0),
 ])
 def test_an_empty_mutation_report(project, name, code):
     project.start({"src/a.js": LONG}, {
@@ -189,6 +197,18 @@ def test_an_empty_mutation_report(project, name, code):
     project.write({name: "x\n"})
     found, _, errors = project.run("--min-coverage=80", "--max-weak-lines=0")
     assert found == code and (repr(name) in errors) == bool(code)
+
+
+def test_an_empty_mutation_report_says_what_changed(project):
+    project.start({"src/a.js": LONG}, {
+        "c.info": lcov({"src/a.js": {1: 1}}), "m.json": stryker({}),
+    }, "README.md")
+    assert "Only documentation changed." in project.run("--max-weak-lines=0")[2]
+    project.write({"ci.yml": "x\n"})
+    assert "Only documentation and settings or data files changed." in project.run("--max-weak-lines=0")[2]
+    project.write({"a.png": "x\n"})
+    said = project.run("--max-weak-lines=0")[2]
+    assert "Only documentation, images and settings or data files changed." in said
 
 
 def test_a_file_without_any_coverage_data(project):
@@ -310,13 +330,28 @@ def test_added_files_never_turn_the_gate_green(project, name, seed):
         assert project.run("--max-weak-lines=0", base=False)[0] in (1, 2), sorted(added)
 
 
-def test_very_deep_paths_are_not_searched(project):
-    import time
-
+@pytest.mark.parametrize("form", ["json", "html"])
+def test_very_deep_paths_are_not_searched(project, monkeypatch, form):
+    """pathlib needs time that grows with the square of the depth. So it never gets such a path."""
+    asked = []
+    for module in (cli, diff, inputs, locate, paths):
+        real = paths.on_disk
+        monkeypatch.setattr(module, "on_disk", lambda root, path: asked.append(path) or real(root, path))
     deep = {f"/{'a/' * 3000}{n}.js": {1: 1} for n in range(30)}
     project.start({"a.js": LONG}, {
         "c.info": lcov(deep | {"a.js": {2: 1}}), "m.json": stryker({"a.js": [(2, "Survived")]}),
     }, "a.js")
-    start = time.monotonic()
-    assert project.run("--max-weak-lines=0")[0] == 1
-    assert time.monotonic() - start < 3
+    for base in (True, False):
+        assert project.run("--max-weak-lines=0", f"--format=json,{form}", base=base)[0] == 1
+    assert asked and max(map(len, asked)) < 4096
+    if form == "html":
+        page = (project.root.parent / "out" / "mutov.html").read_text()
+        assert page.count('id="d') == 0  # No view for each of the folders.
+
+
+def test_a_long_path_that_exists_is_found(project):
+    name = "/".join(["folder"] * 20) + "/a.js"
+    lines, mutants = results([name], name)
+    project.start({name: LONG}, {"c.info": lcov(lines), "m.json": stryker(mutants)}, name)
+    code, files, _ = project.run("--max-weak-lines=0")
+    assert code == 1 and list(files) == [name]

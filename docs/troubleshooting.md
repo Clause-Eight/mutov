@@ -90,6 +90,10 @@ With a threshold set, this fails with exit code 1. With `--diff-base`, only file
 
 No warning does not mean that the reports are new. With PIT and coverage reports, mutov often [cannot tell](how-it-works.md#old-reports).
 
+**`... modified after the reports were written`**
+
+You edited the named files after the run, and the reports hold no source code to compare. Run your tests and the mutation tool again. This is only a warning, because it comes from the time of the files. A rebase, or switching to another branch and back, can cause it too. Then the results still fit.
+
 **`The settings in ... were not used`**
 
 mutov reads settings only from the folder in `--root`, which is the working folder if you leave it out. So the thresholds in a file further up do not apply. Give them as options, or put a `mutov.toml` in the folder of the package.
@@ -160,7 +164,7 @@ A threshold is set, but the mutants ended with an error, for example because the
 
 A threshold is set, and the report is empty. Usually the tests failed, or the tool does not know your source folder. Look at the log of that step.
 
-If you mutate only changed files, the report is also empty when none of them has code. That passes only for [documentation and images](configuration.md#when-only-documentation-changed). For other files, such as `ci.yml`, leave out mutov in that CI run.
+If you mutate only changed files, the report is also empty when none of them has code. That passes only if the branch changed [no code](configuration.md#when-no-code-changed). For other files, such as a `Makefile` or a shell script, leave out mutov in that CI run.
 
 **`... changed files look like source code but are in neither report`**
 

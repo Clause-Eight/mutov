@@ -129,6 +129,32 @@ def test_reading_and_browsing_without_the_script(open_page):
     assert page.locator(".start").is_visible()
 
 
+@pytest.mark.parametrize("has_script", [True, False])
+def test_a_weak_line_that_no_test_reaches(open_page, has_script):
+    files = FILES | {"src/c.js": ({1: 1, 2: 1}, [mutant(2, Status.NO_COVERAGE)])}
+    page = open_page(page_of(files, SOURCES | {"src/c.js": "c\nd\n"}), "#missed", java_script_enabled=has_script)
+    row = page.get_by_role("row").filter(has=page.get_by_role("link", name="c.js:2"))
+    assert row.count() == 1 and row.get_by_role("cell").count() == 2
+    sync_api.expect(row).to_contain_text("Tests still pass, because none of them reaches 1 change on this line")
+    if has_script:
+        page.locator("#missed").get_by_label("Filter files").fill("c.js")
+        assert page.locator("#missed tbody tr:visible").count() == 1
+    row.get_by_role("link").press("Enter")
+    assert place(page) == "#f2-2" and page.locator("#f2").is_visible()
+    sync_api.expect(page.locator("#f2-2")).to_contain_text("No test was run")
+    assert page.problems == []
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_text_of_such_a_line_has_contrast_and_fits(open_page, scheme):
+    files = {"src/c.js": ({1: 1}, [mutant(1, Status.NO_COVERAGE)])}
+    page = open_page(page_of(files), "#missed", viewport={"width": 320, "height": 800}, color_scheme=scheme)
+    text = page.locator("#missed .mutant .text")
+    # WCAG 2.2, 1.4.3 and 1.4.10. The colours are those of the page, which test_html.py measures.
+    ink, body = (one.evaluate("one => getComputedStyle(one).color") for one in (text, page.locator("body")))
+    assert ink == body and page.evaluate("document.documentElement.scrollWidth") <= 320
+
+
 def test_the_whole_file_can_be_unfolded_without_the_script(open_page):
     page = open_page(changed_page({10}), "#f1", java_script_enabled=False)
     assert page.locator("#f1 .code tbody tr:visible").count() == 9  # 7 lines and 2 folds

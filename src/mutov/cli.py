@@ -20,20 +20,17 @@ from mutov.diff import (
 from mutov.evidence import can_have_lines, normal
 from mutov.findings import findings
 from mutov.inputs import NO_MUTANTS, Reader
+from mutov.kinds import CODE, kind_of, said
 from mutov.merge import Result, merge, names
 from mutov.model import FileCoverage, FileMutation, FileStatus, InputError, Mutant, Status
-from mutov.paths import Matches, on_disk, read_inside
+from mutov.paths import Matches, is_too_long, on_disk, read_inside
 from mutov.render import percent
 from mutov.safe import safe_line, safe_lines
+from mutov.times import edited_after
 from mutov.words import count
 
 Say = Callable[[str], None]
 SHOWN = 3
-HARMLESS = frozenset(".md .markdown .rst .adoc .png .jpg .jpeg .gif .svg .webp .ico .pdf".split())
-DOCUMENTS = frozenset("README LICENSE LICENCE COPYING NOTICE AUTHORS CONTRIBUTORS CHANGELOG".split())
-SOURCE = frozenset(
-    ".js .mjs .cjs .jsx .ts .tsx .mts .cts .vue .svelte .php .py .java .kt .scala .groovy .cs".split()
-)
 RUN_AGAIN = "Run your tests and the mutation tool again."
 
 
@@ -136,20 +133,25 @@ def _run(chosen: options.Options) -> int:
         counting := [path for path in old if changed is None or path in changed] + gone
     ):
         failed.append(f"The reports are out of date for {_some(counting)}. {RUN_AGAIN}")
+    warnings += _edited(root, {
+        path: time for path, both in names(matches).items()
+        if (changed is None or path in changed) and path not in old
+        and (time := reader.written(*both)) is not None
+    })
     if changed is not None and not gate.has_measured_lines(result):
         base = base or ""
         warnings += _warn_about_unreported(changed, names(matches))
         # Someone who mutates only changed files gets an empty report from a branch without code.
         is_empty = not any(file.mutants for file in mutation.values())
         unknown = known - in_git.keys()
-        code = sorted(path for path in touched or () if not _is_harmless(path))
+        code = sorted(path for path in touched or () if kind_of(path) is None)
         passes = (
             not failed or is_empty and not code and failed == _empty_reports(reader, mutation)
         ) and not reader.empty_coverage and not (unknown and hidden_changes(root, base, unknown))
         if is_empty and code and failed:
             failed.append(
-                f"The mutation report can only be empty if just documentation or images changed, "
-                f"but these files changed too: {_some(code)}."
+                f"The mutation report can only be empty if no code changed, "
+                f"but these files can be code: {_some(code)}."
             )
         skipped = limits.any and passes
         if inside := [path for path in inside if path not in old]:
@@ -167,6 +169,8 @@ def _run(chosen: options.Options) -> int:
             limits, failed = gate.Limits(), []
             if is_empty:
                 warnings[-1] += " The mutation report held no mutants."
+                if touched:
+                    warnings[-1] += f" Only {said(touched)} changed."
     failed += gate.failures(result.totals, limits)
     matches.only_pending = sum(
         1 for path in matches.pairs if (mutants := mutation[path].mutants)
@@ -239,6 +243,16 @@ def _sources(
     return sources, old
 
 
+def _edited(root: Path, written: Mapping[str, float]) -> list[str]:
+    if not (files := edited_after(root, written)):
+        return []
+    return [
+        f"{count(len(files), 'file was', 'files were')} modified after the reports were written: "
+        f"{_some(files)}. These reports hold no source code, so mutov cannot tell whether they still "
+        f"fit. {RUN_AGAIN} If only git wrote the code again, for example in a rebase, they still do."
+    ]
+
+
 def _some(files: Sequence[str]) -> str:
     more = f" and {len(files) - SHOWN} more" if len(files) > SHOWN else ""
     return ", ".join(repr(file) for file in files[:SHOWN]) + more
@@ -246,7 +260,7 @@ def _some(files: Sequence[str]) -> str:
 
 def _warn_about_unreported(changed: Mapping[str, set[int]], reported: Collection[str]) -> list[str]:
     """The reports can lack a file that they should have, such as one without any test."""
-    kinds = _kinds(reported) - {""} | SOURCE
+    kinds = _kinds(reported) - {""} | CODE
     lost = sorted(
         path for path, lines in changed.items()
         if lines and path not in reported and PurePosixPath(path).suffix.lower() in kinds
@@ -260,14 +274,6 @@ def _warn_about_unreported(changed: Mapping[str, set[int]], reported: Collection
         )
         + f": {_some(lost)}. The reports may be incomplete."
     ]
-
-
-def _is_harmless(path: str) -> bool:
-    """Documentation and images. Everything else can change what the code does."""
-    file = PurePosixPath(path)
-    if file.suffix == ".txt":
-        return re.match(r"(requirements|constraints|cmakelists)", file.name.lower()) is None
-    return file.suffix.lower() in HARMLESS or not file.suffix and file.name.upper() in DOCUMENTS
 
 
 def _kinds(paths: Iterable[str]) -> set[str]:
@@ -324,7 +330,7 @@ def _check_places(
         "are missing, ignored, in a submodule, or marked as unchanged."
     )
     if len(lost) == len(paths):
-        if any(on_disk(root, path).is_file() for path in lost):
+        if any(not is_too_long(path) and on_disk(root, path).is_file() for path in lost):
             raise InputError(
                 f"{problem} Run mutov without --diff-base, or set --root to the folder of the "
                 "submodule."

@@ -13,6 +13,9 @@ from mutov.model import InputError
 from mutov.words import quoted
 
 MOST_COMPARED = 100
+LONGEST = 4096
+"""No system opens a longer path below the root, and pathlib needs time that grows with the square
+of the depth."""
 
 
 class Normaliser:
@@ -51,6 +54,10 @@ def _clean(path: str) -> str:
 def one_form(path: str) -> str:
     """Unicode has two ways to write an é, and tools, git and file systems differ in it."""
     return unicodedata.normalize("NFC", path)
+
+
+def is_too_long(path: str) -> bool:
+    return len(path) > LONGEST
 
 
 def on_disk(root: Path, path: str) -> Path:
@@ -213,6 +220,8 @@ def _refuse_ties(links: list[tuple[str, str]], these_name: str, others_name: str
 def read_inside(root: Path, path: str) -> str | None:
     """Reads a file named by a report. Security: only if it really is inside the root,
     and not hidden."""
+    if is_too_long(path):
+        return None
     try:
         base = root.resolve()
         file = on_disk(base, path).resolve()
