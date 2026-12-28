@@ -17,6 +17,7 @@ STATUSES = {status.value: status for status in Status} | {
     "Skipped": Status.IGNORED,
     "NotRun": Status.PENDING,
 }
+NOT_UTF16 = ("Infection", "cargo-mutants")
 EMBEDDED = re.compile(r"\.report\s*=\s*(?=\{)")
 
 
@@ -34,11 +35,12 @@ def parse(text: str) -> MutationReport:
         )
     # Infection locates whole statements, and its end column is wrong when they span lines.
     framework = document.get("framework")
-    whole_lines = isinstance(framework, dict) and framework.get("name") == "Infection"
-    report = MutationReport()
+    tool = framework.get("name") if isinstance(framework, dict) else None
+    folder = document.get("projectRoot")
+    report = MutationReport(folder=folder if isinstance(folder, str) and folder else None)
     unknown: Counter[str] = Counter()
     for path, about in document["files"].items():
-        report.files[path] = _file(path, about, whole_lines, unknown)
+        report.files[path] = _file(path, about, tool, unknown)
     report.warnings += unknown_statuses(unknown)
     return report
 
@@ -55,7 +57,7 @@ def _embedded(text: str) -> Any:
     return json.JSONDecoder().raw_decode(script)[0]
 
 
-def _file(path: str, about: Any, whole_lines: bool, unknown: Counter[str]) -> FileMutation:
+def _file(path: str, about: Any, tool: Any, unknown: Counter[str]) -> FileMutation:
     if not isinstance(about, dict) or not isinstance(about.get("mutants"), list):
         raise InputError(f'{path!r} has no "mutants" list.')
     source = about.get("source")
@@ -65,11 +67,11 @@ def _file(path: str, about: Any, whole_lines: bool, unknown: Counter[str]) -> Fi
         if isinstance(status, str) and status not in STATUSES:
             unknown[status] += 1
         else:
-            mutants.append(_mutant(path, index, mutant, whole_lines))
+            mutants.append(_mutant(path, index, mutant, tool))
     return FileMutation(mutants, source if isinstance(source, str) else None)
 
 
-def _mutant(path: str, index: int, about: Any, whole_lines: bool) -> Mutant:
+def _mutant(path: str, index: int, about: Any, tool: Any) -> Mutant:
     try:
         start = _whole(about["location"]["start"], "line")
         return Mutant(
@@ -83,7 +85,8 @@ def _mutant(path: str, index: int, about: Any, whole_lines: bool) -> Mutant:
             description=_optional(about, "description"),
             start_column=_whole(about["location"]["start"], "column"),
             end_column=_whole(about["location"]["end"], "column"),
-            is_whole_lines=whole_lines,
+            is_whole_lines=tool == "Infection",
+            has_utf16_columns=tool not in NOT_UTF16,
         )
     except KeyError as error:
         raise InputError(f"{path!r}, mutant {index}: {error} is missing.") from error

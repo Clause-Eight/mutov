@@ -15,6 +15,7 @@ from mutov.model import InputError
 from mutov.outputs import FILES, SCREEN
 
 DEFAULT_FORMATS = ("html", "json", "md")
+PERCENT = re.compile(r"(\d{1,3}(?:\.\d{0,20})?)%?", re.ASCII)
 DEFAULT_FOLDER = Path("mutov-report")
 
 
@@ -105,17 +106,17 @@ def _add_options(parser: argparse.ArgumentParser) -> list[argparse.Action]:
     add = parser.add_argument
     parser.add_argument("--version", action="version", version=f"mutov {__version__}")
     return [
-        add("--coverage", action="append", type=Path, metavar="FILE",
+        add("--coverage", action="append", type=_path, metavar="FILE",
             help=f"coverage report: {', '.join(COVERAGE)}. Can be repeated; hits are added up"),
-        add("--mutation", action="append", type=Path, metavar="FILE",
+        add("--mutation", action="append", type=_path, metavar="FILE",
             help="mutation report: stryker (JSON or HTML, also from Infection), pit, or the "
             "mutants folder of mutmut 3. Can be repeated"),
         add("--coverage-format", choices=[*COVERAGE], help="default: detect"),
         add("--mutation-format", choices=[*MUTATION, MUTMUT], help="default: detect"),
-        add("--root", type=Path, metavar="FOLDER", help="project folder (default: .)"),
+        add("--root", type=_path, metavar="FOLDER", help="project folder (default: .)"),
         add("--path-map", action="append", type=_path_map, metavar="FROM=TO",
             help="replace the start of report paths before matching. Can be repeated"),
-        add("--out-dir", type=Path, metavar="FOLDER", help=f"default: {DEFAULT_FOLDER}"),
+        add("--out-dir", type=_path, metavar="FOLDER", help=f"default: {DEFAULT_FOLDER}"),
         add("--format", type=_formats, metavar="NAMES",
             help=f"comma separated: {', '.join(FILES)} write a file; {', '.join(SCREEN)} print to "
             f"standard output (default: {','.join(DEFAULT_FORMATS)})"),
@@ -151,14 +152,18 @@ def _path_map(text: str) -> tuple[str, str]:
     return old, new
 
 
+def _path(text: str) -> Path:
+    if "\0" in text:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a path")
+    return Path(text)
+
+
 def _percent(text: str) -> Fraction:
-    try:
-        number = Fraction(text.strip().removesuffix("%")) if len(text) < 20 and "/" not in text else -1
-    except ValueError:
-        number = -1
-    if not 0 <= number <= 100:
+    # No exponents: Fraction would need years for 1e-99999999999.
+    number = PERCENT.fullmatch(text.strip())
+    if not number or (percent := Fraction(number[1])) > 100:
         raise argparse.ArgumentTypeError(f"{text!r} is not a percentage from 0 to 100")
-    return Fraction(number)
+    return percent
 
 
 def _count(text: str) -> int:

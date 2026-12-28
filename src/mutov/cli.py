@@ -3,22 +3,24 @@
 import io
 import os
 import re
+import secrets
 import sys
 import traceback
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from functools import cache, partial
 from pathlib import Path
+from typing import TextIO
 
 from mutov import gate, options, outputs, places
-from mutov.diff import changed_lines
+from mutov.diff import changed_lines, names_in_git
 from mutov.findings import findings
 from mutov.inputs import Reader
-from mutov.locate import Locator
 from mutov.merge import Result, merge, names
 from mutov.model import FileMutation, FileStatus, InputError, Mutant, Status
-from mutov.paths import Matches, match, read_inside
+from mutov.paths import Matches, read_inside
 from mutov.render import percent
+from mutov.safe import safe_line, safe_lines
 
 Say = Callable[[str], None]
 
@@ -30,13 +32,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return _run(options.read(argv))
     except InputError as error:
-        print(f"mutov: {_printable(str(error))}", file=sys.stderr)
+        _print(safe_lines(f"mutov: {error}"), sys.stderr)
     except (MemoryError, RecursionError):
-        print("mutov: A report is too large or too deeply nested to read.", file=sys.stderr)
-    except BrokenPipeError:
-        # The reader of the output, such as head, has seen enough.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        return 0
+        _print("mutov: A report is too large or too deeply nested to read.", sys.stderr)
     except Exception:
         # Python would exit with 1, which means here that a threshold failed.
         traceback.print_exc()
@@ -65,14 +63,18 @@ def _run(chosen: options.Options) -> int:
     mutation = reader.mutation(
         _reports("mutation", chosen.mutation, root, say), chosen.mutation_format
     )
-    matches = match(coverage, mutation)
+    matches = reader.match(coverage, mutation)
     sources, stale = _sources(root, mutation, matches)
     warnings = reader.warnings + stale
 
     changed = None
     if chosen.diff_base is not None:
         changed = changed_lines(root, chosen.diff_base)
-        warnings += _check_places(root, names(matches))
+        in_git = names_in_git(root, names(matches))
+        warnings += _check_places(names(matches), in_git)
+        changed |= {
+            path: changed[name] for path, name in in_git.items() if path != name and name in changed
+        }
         inside = sum(1 for path in names(matches) if path in changed)
         say(f"Changed since {chosen.diff_base}: {len(changed)} files, {inside} of them in the reports")
     result = merge(
@@ -83,16 +85,25 @@ def _run(chosen: options.Options) -> int:
         warnings += _not_ignorable(result, sources)
     result.warnings[:0] = warnings
 
-    _write_reports(chosen, result, matches, sources)
+    for text in _write_reports(chosen, result, matches, sources):
+        _print(text, sys.stdout, end="")
     _summarise(result, matches, bool(chosen.ignore), say)
     failed = gate.failures(result.totals, chosen.limits)
     for problem in failed:
-        print(f"mutov: Threshold failed. {problem}", file=sys.stderr)
+        _print(f"mutov: Threshold failed. {problem}", sys.stderr)
     return 1 if failed else 0
 
 
 def _say(text: str, to_errors: bool) -> None:
-    print(_printable(text), file=sys.stderr if to_errors else sys.stdout)
+    _print(safe_line(text), sys.stderr if to_errors else sys.stdout)
+
+
+def _print(text: str, stream: TextIO, end: str = "\n") -> None:
+    try:
+        print(text, file=stream, end=end, flush=True)
+    except BrokenPipeError:
+        # The reader, such as head, has seen enough. The exit code must still be right.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
 
 
 def _reports(kind: str, given: Sequence[Path], root: Path, say: Say) -> Sequence[Path]:
@@ -130,15 +141,15 @@ def _lines(source: str) -> str:
     return source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _check_places(root: Path, paths: Collection[str]) -> list[str]:
+def _check_places(paths: Collection[str], in_git: Collection[str]) -> list[str]:
     """A path that git does not know would look like a file without changes."""
-    known = Locator(root)
-    lost = sorted(path for path in paths if not known.exists(path))
+    lost = sorted(path for path in paths if path not in in_git)
     if not lost:
         return []
     problem = (
-        f"{len(lost)} files of the reports are not below --root, for example {lost[0]!r}, so "
-        "their changed lines are unknown."
+        f"git does not track {len(lost)} files of the reports below --root, for example "
+        f"{lost[0]!r}, so their changed lines are unknown and not in the results. They are "
+        "missing, ignored, in a submodule, or marked as unchanged."
     )
     if len(lost) == len(paths):
         raise InputError(f"{problem} Use --root or --path-map FROM=TO to line the paths up.")
@@ -172,17 +183,21 @@ def _not_ignorable(result: Result, sources: dict[str, str]) -> list[str]:
 
 def _write_reports(
     chosen: options.Options, result: Result, matches: Matches, sources: dict[str, str]
-) -> None:
+) -> list[str]:
+    """Returns the texts for the screen, so that all files are there before anything is printed."""
     found = findings(result, sources, with_code=chosen.with_source)
     shown = sources
     if not chosen.with_source:
         result, shown = _without_code(result), {}
+    _check_folder(chosen.root, chosen.out_dir)
+    on_screen = []
     for form in chosen.formats:
         text = outputs.render(form, result, matches, found, shown, chosen.with_source)
         if form in outputs.SCREEN:
-            sys.stdout.write(text)
+            on_screen.append(text)
         else:
             _write(chosen.out_dir / outputs.FILES[form][1], text)
+    return on_screen
 
 
 def _without_code(result: Result) -> Result:
@@ -195,10 +210,31 @@ def _without_code(result: Result) -> Result:
     ])
 
 
+def _check_folder(root: Path, folder: Path) -> None:
+    """Security: a repository can contain a link in place of the output folder."""
+    try:
+        is_in_project = folder.absolute().is_relative_to(root.absolute())
+        leaves = is_in_project and not folder.resolve().is_relative_to(root.resolve())
+    except (OSError, RuntimeError) as error:
+        raise InputError(f"Cannot write to {str(folder)!r}: {error}") from error
+    if leaves:
+        raise InputError(
+            f"{str(folder)!r} is a link to a folder outside --root. Use --out-dir to name the "
+            "real folder."
+        )
+
+
 def _write(file: Path, text: str) -> None:
+    # Security: a new file takes the place of a link, instead of writing to where it points.
+    new = file.with_name(f".{file.name}-{secrets.token_hex(8)}")
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text, encoding="utf-8", errors="replace", newline="\n")
+        try:
+            with new.open("x", encoding="utf-8", errors="replace", newline="\n") as stream:
+                stream.write(text)
+            new.replace(file)
+        finally:
+            new.unlink(missing_ok=True)
     except OSError as error:
         raise InputError(f"Cannot write {str(file)!r}: {error.strerror}") from error
 
@@ -223,8 +259,13 @@ def _summarise(result: Result, matches: Matches, has_ignore: bool, say: Say) -> 
         )
     if has_ignore:
         say(f"Undetected mutants left out by --ignore: {totals.ignored_mutants}")
+    if result.changed is not None:
+        say(
+            f"Not in these results: {result.missed_on_unchanged} missed changes that reach into "
+            "changed lines but start on an unchanged line."
+        )
     for warning in result.warnings:
-        print(f"warning: {_printable(warning)}", file=sys.stderr)
+        _print(safe_line(f"warning: {warning}"), sys.stderr)
 
 
 def _survivors_off_the_map(result: Result) -> int:
@@ -238,8 +279,3 @@ def _survivors_off_the_map(result: Result) -> int:
             if mutant.status is Status.SURVIVED and mutant.start_line not in coverable
         )
     return count
-
-
-def _printable(text: str) -> str:
-    """Security: report text must not send control codes to a terminal or a CI log."""
-    return "".join(c if c.isprintable() or c == "\n" else "?" for c in text)

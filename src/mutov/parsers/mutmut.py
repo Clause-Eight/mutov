@@ -165,6 +165,7 @@ class _File:
             id=key, file=self.path, start_line=first, end_line=last, mutator=MUTATOR,
             replacement=replacement, status=status, description=None,
             start_column=start_column + 1, end_column=end_column + 1,
+            has_stable_id=True,
         )
 
 

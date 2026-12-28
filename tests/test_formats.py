@@ -234,3 +234,10 @@ def test_a_status_that_is_not_known(run):
     assert "'New' (2)" in result.err and "x" * 41 not in result.err
     text = "<mutations><mutation status='ODD'/><mutation status='ODD'/></mutations>"
     assert "'ODD' (2)" in pit.parse(text).warnings[0]
+
+
+def test_a_small_report_of_coverage_py_is_not_one_of_stryker():
+    data = b'{"meta": {"format": 3}, "files": {"a.py": {"executed_lines": [1]}}, "totals": {}}'
+    assert detect(data) is None
+    with pytest.raises(InputError, match="coverage lcov"):
+        choose("coverage", data, None, COVERAGE)

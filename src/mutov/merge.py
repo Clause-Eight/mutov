@@ -78,6 +78,9 @@ class Result:
     """The --diff-base, if the result has only the lines changed since then."""
     changed: Mapping[str, set[int]] | None = None
     """Those lines, by path."""
+    missed_on_unchanged: int = 0
+    """Missed changes that are not in the result: they reach into changed lines, but start on an
+    unchanged one."""
 
 
 def merge(
@@ -96,7 +99,13 @@ def merge(
         (path, coverage[covered] if covered else None, mutation[mutated] if mutated else None)
         for path, (covered, mutated) in names(matches).items()
     ]
+    missed_on_unchanged = 0
     if changed is not None:
+        missed_on_unchanged = sum(
+            1 for path, _, mutated in named if mutated and path in changed
+            for mutant in mutated.mutants
+            if _is_missed_nearby(mutant, changed[path]) and not (is_ignored and is_ignored(path, mutant))
+        )
         named = [
             (path, _covered_on(covered, changed[path]), _mutated_on(mutated, changed[path]))
             for path, covered, mutated in named if path in changed
@@ -105,7 +114,19 @@ def merge(
         merge_file(path, covered, mutated, is_ignored)
         for path, covered, mutated in sorted(named, key=lambda file: file[0])
     ]
-    return Result(files, sum((file.counts for file in files), Counts()), _warnings(files), base, changed)
+    totals = sum((file.counts for file in files), Counts())
+    return Result(files, totals, _warnings(files), base, changed, missed_on_unchanged)
+
+
+def _is_missed_nearby(mutant: Mutant, lines: set[int]) -> bool:
+    """Reaches into changed lines without starting on one."""
+    if mutant.status is not Status.SURVIVED or mutant.start_line in lines:
+        return False
+    span = range(mutant.start_line + 1, mutant.end_line + 1)
+    # The shorter one is searched, because a report can claim any last line.
+    return any(line in span for line in lines) if len(lines) < len(span) else any(
+        line in lines for line in span
+    )
 
 
 def _covered_on(coverage: FileCoverage | None, lines: set[int]) -> FileCoverage | None:
@@ -124,7 +145,7 @@ def _mutated_on(mutation: FileMutation | None, lines: set[int]) -> FileMutation 
 def names(matches: Matches) -> dict[str, tuple[str | None, str | None]]:
     """The path of each file in the result, with its paths in the coverage and the mutation."""
     named: dict[str, tuple[str | None, str | None]] = {
-        _best_name(covered, mutated): (covered, mutated)
+        matches.names.get(mutated) or _best_name(covered, mutated): (covered, mutated)
         for mutated, covered in matches.pairs.items()
     }
     named |= {path: (path, None) for path in matches.coverage_only}

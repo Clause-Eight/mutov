@@ -111,6 +111,10 @@ class Mutant:
     """Not part of the mutant, as in the report format."""
     is_whole_lines: bool = False
     """The location covers whole lines, and the replacement can be only those that changed."""
+    has_stable_id: bool = False
+    """The id is the same in each run of the tool. Stryker, for example, counts from 0."""
+    has_utf16_columns: bool = False
+    """Columns count UTF-16 units, as in JavaScript and .NET, not characters."""
 
 
 @dataclass
@@ -131,3 +135,5 @@ class CoverageReport:
 class MutationReport:
     files: dict[str, FileMutation] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    folder: str | None = None
+    """Where the report says that relative paths start."""

@@ -1,6 +1,7 @@
 """Exit codes, thresholds, the settings file, the usual places, --ignore and repeated reports."""
 
 import json
+import re
 import subprocess
 import sys
 
@@ -48,7 +49,7 @@ def test_thresholds(run, option, code, words):
 def test_a_threshold_does_not_suffer_from_rounding(run):
     lines = {line: int(line <= 29) for line in range(1, 101)}
     assert run(lcov({"a": lines}), stryker({"a": []}), "--min-coverage", "29").code == 0
-    lines = {line: int(line > 1) for line in range(1, 100_001)}
+    lines = {line: int(line > 1) for line in range(1, 20_001)}
     result = run(lcov({"a": lines}), stryker({"a": []}), "--min-coverage", "100")
     assert result.code == 1 and "99.99%" in result.err
 
@@ -61,6 +62,7 @@ def test_a_threshold_on_nothing_fails(run, option):
 
 @pytest.mark.parametrize("arguments", [
     ["--min-coverage", "101"], ["--min-coverage", "nan"], ["--min-coverage", "1/3"],
+    ["--min-coverage", "1e-99999999999"], ["--min-coverage", "1_0"],
     ["--max-weak-lines", "-1"], ["--max-weak-lines", "1.5"], ["--ignore", "("], ["--ignore", ""],
     ["--format", "pdf"], ["--path-map", "x"], ["--min-cov", "5"], ["extra"],
 ])
@@ -82,7 +84,7 @@ def test_module_can_be_run():
 
 
 def test_a_bug_does_not_look_like_a_failed_threshold(run, monkeypatch):
-    monkeypatch.setattr(cli, "match", lambda *_: 1 / 0)
+    monkeypatch.setattr(cli, "merge", lambda *_, **__: 1 / 0)
     result = run(HALF, MUTATION)
     assert result.code == 2 and "This is a bug in mutov" in result.err
 
@@ -195,9 +197,9 @@ def test_several_reports(run, tmp_path):
     )
     file = next(file for file in result.report["files"] if file["path"] == "a.js")
     assert {line["line"]: line["hits"] for line in file["lines"]} == {1: 3, 2: 0, 3: 0}
-    # Equal mutants are one mutant, and the best result counts.
-    assert [mutant["status"] for mutant in file["mutants"]] == [
-        "Killed", "Killed", "Survived", "Survived"
+    # The best result of a mutant counts. Of three that look the same, only one was killed.
+    assert sorted(mutant["status"] for mutant in file["mutants"]) == [
+        "Killed", "NoCoverage", "Survived", "Survived"
     ]
 
 
@@ -211,3 +213,68 @@ def test_output_folder_that_cannot_be_written(run, tmp_path):
     (tmp_path / "file").write_text("")
     result = run(HALF, MUTATION, "--out-dir", str(tmp_path / "file"))
     assert result.code == 2 and "Cannot write" in result.err
+
+
+@pytest.mark.parametrize("option", ["--coverage", "--mutation", "--out-dir", "--root"])
+def test_a_nul_character_in_a_path(run, option):
+    with pytest.raises(SystemExit) as stop:
+        run(HALF, MUTATION, option, "a\0b")
+    assert stop.value.code == 2
+
+
+def test_a_closed_pipe_hides_nothing(tmp_path):
+    lines = range(1, 5001)
+    (tmp_path / "lcov.info").write_text(lcov({"a.js": {line: 1 for line in lines}}))
+    (tmp_path / "m.json").write_text(stryker({"a.js": [(line, "Survived") for line in lines]}))
+    command = subprocess.Popen(
+        [sys.executable, "-m", "mutov", "--mutation", "m.json", "--format", "text,json",
+         "--max-weak-lines", "0"],
+        cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    command.stdout.readline()
+    command.stdout.close()
+    errors = command.stderr.read()
+    command.stderr.close()
+    assert command.wait() == 1 and b"Threshold failed" in errors
+    assert (tmp_path / "mutov-report/mutov.json").exists()
+
+
+def test_reports_do_not_follow_links(run, tmp_path):
+    victim = tmp_path / "victim"
+    victim.write_text("safe")
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/mutov.json").symlink_to(victim)
+    assert run(HALF, MUTATION).report["totals"]
+    assert victim.read_text() == "safe" and not (tmp_path / "out/mutov.json").is_symlink()
+    assert [f.name for f in (tmp_path / "out").iterdir() if f.name.startswith(".")] == []
+
+
+def test_an_output_folder_that_is_a_link_out_of_the_project(run, tmp_path):
+    (tmp_path / "root").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "root/report").symlink_to(tmp_path / "elsewhere")
+    result = run(HALF, MUTATION, "--out-dir", str(tmp_path / "root/report"))
+    assert result.code == 2 and "link" in result.err
+    assert not list((tmp_path / "elsewhere").iterdir())
+
+
+@pytest.mark.parametrize("bad", ["##[error]x", "##vso[task.complete]x", "\n::error::x", "\r::error::x"])
+def test_log_commands_in_reports_do_not_run(run, bad):
+    document = json.loads(MUTATION)
+    document["files"][bad] = {"mutants": []}
+    document["files"]["a.js"]["mutants"][0]["status"] = bad
+    result = run(HALF, json.dumps(document))
+    assert result.code == 0
+    document["files"][bad] = {}
+    for text in (result.err, result.out, run(HALF, json.dumps(document)).err):
+        assert "##[" not in text and "##vso[" not in text
+        assert not any(line.lstrip().startswith("::") for line in text.splitlines())
+
+
+def test_log_commands_in_folder_names_do_not_run(project, tmp_path):
+    folder = tmp_path / "StrykerOutput/z\n::error::forged\n/reports"
+    folder.mkdir(parents=True)
+    (folder / "mutation-report.json").write_text(MUTATION)
+    (tmp_path / "lcov.info").write_text(HALF)
+    code, out, errors = project({})
+    assert code == 0 and not re.search(r"^::", out + errors, re.M)

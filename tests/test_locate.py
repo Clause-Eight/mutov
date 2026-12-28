@@ -9,7 +9,7 @@ def places(tmp_path):
         for name in files:
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / name).write_text("")
-        return Locator(tmp_path)(paths)
+        return Locator(tmp_path)(paths).found
 
     return go
 
@@ -33,7 +33,8 @@ def test_no_guess_between_modules(places):
 
 
 def test_a_place_that_is_taken_is_not_used(places):
-    assert places(["lib/index.js"], ["lib/index.js", "index.js"]) == {}
+    found = places(["lib/index.js"], ["lib/index.js", "index.js"])
+    assert found == {"lib/index.js": "lib/index.js"}
 
 
 def test_installed_packages_and_hidden_folders_do_not_count(places):

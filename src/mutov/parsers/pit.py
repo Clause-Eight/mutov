@@ -63,6 +63,7 @@ def _mutant(about: dict[str, str]) -> Mutant:
             replacement=None,
             status=STATUSES[about["status"]],
             description=about.get("description") or None,
+            has_stable_id=True,
         )
     except KeyError as error:
         raise InputError(f"The PIT report has a mutation with a missing {error}.") from error

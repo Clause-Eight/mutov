@@ -9,6 +9,7 @@ from mutov.paths import Matches
 
 def render(result: Result, matches: Matches) -> str:
     document = {
+        "diff": _diff(result),
         "totals": _metrics(result.totals),
         "matching": {
             "matched": len(matches.pairs),
@@ -19,6 +20,18 @@ def render(result: Result, matches: Matches) -> str:
         "files": [_file(file) for file in result.files],
     }
     return json.dumps(document, indent=2) + "\n"
+
+
+def _diff(result: Result) -> dict[str, Any] | None:
+    """Not null if the totals and files are only about the lines changed since the base."""
+    if result.changed is None:
+        return None
+    return {
+        "base": result.base,
+        "changed_files": len(result.changed),
+        "changed_files_in_reports": len(result.files),
+        "missed_changes_starting_on_unchanged_lines": result.missed_on_unchanged,
+    }
 
 
 def _metrics(counts: Counts) -> dict[str, Any]:

@@ -4,12 +4,16 @@ Security: git gets a list of arguments, never a shell command. A ref cannot be a
 of the repository that would make git run other programs are off.
 """
 
+import os
 import re
 import subprocess
+from collections.abc import Collection
 from pathlib import Path
 
 from mutov.model import InputError
 
+# A git hook has these. They would make git look at another folder than the root.
+FROM_HOOK = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_DIFF_OPTS")
 HUNK = re.compile(rb"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 ESCAPED = re.compile(rb'\\([0-7]{3}|.)', re.S)
 LETTERS = {b"n": b"\n", b"t": b"\t", b"r": b"\r", b"a": b"\a", b"b": b"\b", b"f": b"\f", b"v": b"\v"}
@@ -34,7 +38,8 @@ def changed_lines(root: Path, ref: str) -> dict[str, set[int]]:
             "the full history: git fetch --unshallow, or fetch-depth: 0 in actions/checkout."
         )
     diff = _checked(
-        root, "diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv",
+        # --text: a line in .gitattributes must not hide changes by calling source code binary.
+        root, "diff", "--text", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv",
         "--find-renames", "--ignore-submodules", "--relative", "--src-prefix=a/", "--dst-prefix=b/",
         "--output-indicator-new=+", "--output-indicator-old=-", "--inter-hunk-context=0",
         base.stdout.decode().strip(), "--", ".",
@@ -46,6 +51,25 @@ def changed_lines(root: Path, ref: str) -> dict[str, set[int]]:
         if name and file.is_file() and not file.is_symlink():
             changed[_text(name)] = set(range(1, file.read_bytes().count(b"\n") + 2))
     return changed
+
+
+def names_in_git(root: Path, paths: Collection[str]) -> dict[str, str]:
+    """For each path whose changes git can show, the path that git uses: another one if the path
+    is a link. Files that are ignored, in a submodule or marked as unchanged are left out."""
+    listed = _checked(
+        root, "ls-files", "-v", "-z", "--cached", "--others", "--exclude-standard", "--", "."
+    )
+    known = {_text(entry[2:]) for entry in listed.split(b"\0") if entry[:1] in (b"H", b"M", b"?")}
+    top = root.resolve()
+    names = {}
+    for path in paths:
+        try:
+            name = (root / path).resolve().relative_to(top).as_posix()
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if name in known:
+            names[path] = name
+    return names
 
 
 def parse(diff: bytes) -> dict[str, set[int]]:
@@ -94,7 +118,10 @@ def _checked(root: Path, *arguments: str) -> bytes:
 
 def _git(root: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
     command = ["git", "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"]
+    settings = {key: value for key, value in os.environ.items() if key not in FROM_HOOK}
     try:
-        return subprocess.run([*command, *arguments], cwd=root, capture_output=True, check=False)
+        return subprocess.run(
+            [*command, *arguments], cwd=root, env=settings, capture_output=True, check=False
+        )
     except OSError as error:
         raise InputError(f"--diff-base needs git, which did not start: {error}") from error

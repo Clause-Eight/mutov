@@ -1,5 +1,6 @@
 """Finds reports in the places where the supported tools put them by default."""
 
+import shlex
 from pathlib import Path
 
 from mutov.model import InputError
@@ -33,7 +34,7 @@ def find(root: Path, kind: str) -> Path:
     if len(found) == 1:
         return found[0]
     if found:
-        listed = "\n".join(f"  --{kind} {place}" for place in found)
+        listed = "\n".join(f"  --{kind} {shlex.quote(str(place))}" for place in found)
         raise InputError(f"There is more than one {kind} report. Choose one, or several:\n{listed}")
     looked = "\n".join(f"  {place}" for row in rows for place in row)
     raise InputError(

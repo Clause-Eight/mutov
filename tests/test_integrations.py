@@ -39,7 +39,7 @@ def server():
     local = HTTPServer(("127.0.0.1", 0), Handler)
     local.requests, local.answers = [], {}
     local.url = f"http://127.0.0.1:{local.server_port}"
-    threading.Thread(target=local.serve_forever, daemon=True).start()
+    threading.Thread(target=local.serve_forever, args=(0.01,), daemon=True).start()
     yield local
     local.shutdown()
     local.server_close()

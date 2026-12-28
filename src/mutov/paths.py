@@ -3,8 +3,8 @@ this never guesses."""
 
 import posixpath
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from mutov.model import InputError
@@ -52,16 +52,26 @@ class Matches:
     """Coverage path for each matched mutation path."""
     coverage_only: list[str]
     mutation_only: list[str]
+    names: dict[str, str] = field(default_factory=dict)
+    """For a matched mutation path: which of its two paths exists, if only one does."""
 
 
-def match(coverage: Iterable[str], mutation: Iterable[str]) -> Matches:
+def _never(one: str, other: str) -> bool:
+    return False
+
+
+def match(
+    coverage: Iterable[str],
+    mutation: Iterable[str],
+    are_different: Callable[[str, str], bool] = _never,
+) -> Matches:
     """Finds the coverage path for each mutation path.
 
     Two paths that only share their last part, such as a/index.js and b/index.js, are
     different files.
     """
     covered, mutated = set(coverage), set(mutation)
-    pairs = same_files(covered, mutated, "coverage report", "mutation report")
+    pairs = same_files(covered, mutated, "coverage report", "mutation report", are_different)
     if covered and mutated and not pairs:
         raise InputError(
             "No file in the coverage report matches a file in the mutation report.\n"
@@ -74,10 +84,15 @@ def match(coverage: Iterable[str], mutation: Iterable[str]) -> Matches:
 
 
 def same_files(
-    these: set[str], others: set[str], these_name: str, others_name: str
+    these: set[str],
+    others: set[str],
+    these_name: str,
+    others_name: str,
+    are_different: Callable[[str, str], bool] = _never,
 ) -> dict[str, str]:
     """For each of the others, the path in these that means the same file: an equal path, or a
-    path where one is the whole end of the other."""
+    path where one is the whole end of the other. are_different can tell that two such paths are
+    two files after all."""
     pairs = {path: path for path in these & others}
     free_these, free_others = these - pairs.keys(), others - pairs.keys()
 
@@ -88,7 +103,7 @@ def same_files(
         path: {
             other: length
             for other in by_name.get(posixpath.basename(path), [])
-            if (length := _overlap(path, other))
+            if (length := _overlap(path, other)) and not are_different(path, other)
         }
         for path in sorted(free_others)
     }

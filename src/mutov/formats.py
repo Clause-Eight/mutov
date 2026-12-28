@@ -61,7 +61,8 @@ def detect(data: bytes) -> str | None:
         return None if b"<html" in head[:2000].lower() else _xml(data)
     if head.startswith(b"{"):
         # A run without any files has no mutants either.
-        is_stryker = b'"files"' in data and (b'"mutants"' in data or len(data) < 1000)
+        is_empty = len(data) < 1000 and b'"executed_lines"' not in data
+        is_stryker = b'"files"' in data and (b'"mutants"' in data or is_empty)
         return "stryker" if is_stryker else None
     if any(line.startswith((b"SF:", b"TN:")) for line in head.split(b"\n")):
         return "lcov"

@@ -9,6 +9,7 @@ import pytest
 
 from mutov.cli import main
 from mutov.formats import COVERAGE, MUTATION, choose
+from mutov.parsers import stryker
 
 REAL = Path(__file__).parent / "fixtures" / "real"
 
@@ -185,3 +186,15 @@ def test_older_names_of_statuses():
         "Survived": 11, "Killed": 2, "CompileError": 2, "Timeout": 1, "Pending": 1, "Ignored": 1,
     }
     assert parsed.warnings == []
+
+
+@pytest.mark.parametrize("name, tool, expected", [
+    ("js/mutation.json", None, True), ("dotnet/mutation-report.json", None, True),
+    ("js/mutation.json", "Infection", False), ("js/mutation.json", "cargo-mutants", False),
+])
+def test_unit_of_the_columns(name, tool, expected):
+    document = json.loads((REAL / name).read_text(encoding="utf-8-sig"))
+    if tool:
+        document["framework"] = {"name": tool}
+    mutants = [m for f in stryker.parse(json.dumps(document)).files.values() for m in f.mutants]
+    assert mutants and all(mutant.has_utf16_columns is expected for mutant in mutants)
