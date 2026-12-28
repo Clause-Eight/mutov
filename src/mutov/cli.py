@@ -63,7 +63,12 @@ def _run(chosen: options.Options) -> int:
     mutation = reader.mutation(
         _reports("mutation", chosen.mutation, root, say), chosen.mutation_format
     )
-    matches = reader.match(coverage, mutation)
+    try:
+        matches = reader.match(coverage, mutation)
+    except InputError:
+        # They can say why nothing fits.
+        _print_warnings(reader.warnings)
+        raise
     sources, stale = _sources(root, mutation, matches)
     warnings = reader.warnings + stale
 
@@ -71,7 +76,7 @@ def _run(chosen: options.Options) -> int:
     if chosen.diff_base is not None:
         changed = changed_lines(root, chosen.diff_base)
         in_git = names_in_git(root, names(matches))
-        warnings += _check_places(names(matches), in_git)
+        warnings += _check_places(root, names(matches), in_git)
         changed |= {
             path: changed[name] for path, name in in_git.items() if path != name and name in changed
         }
@@ -141,7 +146,9 @@ def _lines(source: str) -> str:
     return source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _check_places(paths: Collection[str], in_git: Collection[str]) -> list[str]:
+def _check_places(
+    root: Path, paths: Collection[str], in_git: Collection[str]
+) -> list[str]:
     """A path that git does not know would look like a file without changes."""
     lost = sorted(path for path in paths if path not in in_git)
     if not lost:
@@ -152,7 +159,12 @@ def _check_places(paths: Collection[str], in_git: Collection[str]) -> list[str]:
         "missing, ignored, in a submodule, or marked as unchanged."
     )
     if len(lost) == len(paths):
-        raise InputError(f"{problem} Use --root or --path-map FROM=TO to line the paths up.")
+        if any((root / path).is_file() for path in lost):
+            raise InputError(
+                f"{problem} Run mutov without --diff-base, or set --root to the folder of the "
+                "submodule."
+            )
+        raise InputError(f"{problem} Set --root to your project folder.")
     return [problem]
 
 
@@ -264,7 +276,11 @@ def _summarise(result: Result, matches: Matches, has_ignore: bool, say: Say) -> 
             f"Not in these results: {result.missed_on_unchanged} missed changes that reach into "
             "changed lines but start on an unchanged line."
         )
-    for warning in result.warnings:
+    _print_warnings(result.warnings)
+
+
+def _print_warnings(warnings: Sequence[str]) -> None:
+    for warning in warnings:
         _print(safe_line(f"warning: {warning}"), sys.stderr)
 
 

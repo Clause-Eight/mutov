@@ -14,6 +14,8 @@ from mutov.model import InputError
 
 # A git hook has these. They would make git look at another folder than the root.
 FROM_HOOK = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_DIFF_OPTS")
+BRANCH = re.compile(r"[\w./-]+")
+COMMIT = re.compile(r"[0-9a-f]{7,64}|HEAD")
 HUNK = re.compile(rb"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 ESCAPED = re.compile(rb'\\([0-7]{3}|.)', re.S)
 LETTERS = {b"n": b"\n", b"t": b"\t", b"r": b"\r", b"a": b"\a", b"b": b"\b", b"f": b"\f", b"v": b"\v"}
@@ -28,8 +30,8 @@ def changed_lines(root: Path, ref: str) -> dict[str, set[int]]:
     known = _git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}")
     if known.returncode:
         raise InputError(
-            f"git does not know {ref!r}. Fetch it first, for example: git fetch origin main. "
-            "In GitHub Actions, set fetch-depth: 0 in actions/checkout."
+            f"git does not know {ref!r}. {_how_to_fetch(ref)} In GitHub Actions, set "
+            "fetch-depth: 0 in actions/checkout."
         )
     base = _git(root, "merge-base", known.stdout.decode().strip(), "HEAD")
     if base.returncode:
@@ -51,6 +53,17 @@ def changed_lines(root: Path, ref: str) -> dict[str, set[int]]:
         if name and file.is_file() and not file.is_symlink():
             changed[_text(name)] = set(range(1, file.read_bytes().count(b"\n") + 2))
     return changed
+
+
+def _how_to_fetch(ref: str) -> str:
+    name = ref.removeprefix("origin/")
+    if not BRANCH.fullmatch(name) or COMMIT.fullmatch(name):
+        return "If this is a shallow clone, fetch the full history: git fetch --unshallow."
+    # A clone of one branch does not keep others under origin/ without the second name.
+    return (
+        f"If it is a branch, run git fetch origin {name}:refs/remotes/origin/{name} and use "
+        f"--diff-base origin/{name}."
+    )
 
 
 def names_in_git(root: Path, paths: Collection[str]) -> dict[str, str]:

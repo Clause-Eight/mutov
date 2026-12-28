@@ -49,7 +49,8 @@ HINTS = (
     (b'name="mutmut"', "This is a report of mutmut 2. mutov reads the mutants folder of mutmut 3."),
     (b'"executed_lines"', "This is the JSON of coverage.py. Run `coverage lcov` and use "
      "coverage.lcov."),
-    (b"<html", "This is an HTML page. Use the LCOV, XML or JSON report of the same tool."),
+    (b"<html", "This is an HTML page. For coverage, use the LCOV or XML report of the same tool. "
+     "For mutation, use its JSON or XML report."),
 )
 
 

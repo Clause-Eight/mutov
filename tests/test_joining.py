@@ -86,7 +86,7 @@ def test_reports_away_from_their_packages(project, path):
     code, files, errors = project(PACKAGES | two_packages("in/a", "in/b", path))
     assert code == 2 and files is None
     assert "'packages/a/src/index.js'" in errors and "'packages/b/src/index.js'" in errors
-    assert "--path-map" in errors
+    assert "--root packages/a" in errors
 
 
 def test_one_report_of_each_kind_with_an_unclear_path(project):
@@ -164,7 +164,7 @@ def test_one_folder_for_a_whole_report(project):
         "in/c.info": lcov({path: {1: 1} for path in paths}), "in/m.json": stryker({p: [] for p in paths}),
     })
     assert list(files) == ["packages/a/src/index.js", "packages/a/src/only.js"]
-    assert "warning" in errors and "--path-map" in errors
+    assert "warning" in errors and "used that folder" in errors
 
 
 def test_a_name_that_exists_is_better_than_a_longer_one(project):

@@ -11,6 +11,7 @@ and a path that it does not explain is not guessed.
 
 import os
 import posixpath
+import shlex
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -98,7 +99,7 @@ class Locator:
         home = _first(homes, best)
         if home is not None:
             if home == "" and not is_from_root:
-                _warn_about_root(known, best, places)
+                self._warn_about_root(known, best, places)
             for path in paths:
                 if choices[path] and home not in choices[path]:
                     places.unclear[path] = _named(path, choices[path])
@@ -106,21 +107,23 @@ class Locator:
                     places.found[path] = home + path
             return
         places.lost.update(path for path in paths if not choices[path])
-        if len(best) == 1 and most == len(known):
-            only = best[0]
+        nearby = _nearest(homes, best)
+        if len(nearby) == 1 and most == len(known):
+            only = nearby[0]
             places.found |= {path: only + path for path in known}
             if any("" in choices[path] for path in known):
                 places.warnings.append(
                     f"Some of its paths, for example {known[0]!r}, exist below --root and below "
                     f"{only!r}. Only {only!r} has all of them, so mutov used that folder. If this "
-                    "is wrong, use --path-map FROM=TO."
+                    "is wrong, the report lists files that are gone: run its tool again."
                 )
             return
         # Modules of one project in one report: each path has to speak for itself.
-        uses = Counter(choices[path][0] + path for path in known if len(choices[path]) == 1)
+        nearest = {path: _nearest(homes, choices[path]) for path in known}
+        uses = Counter(nearest[path][0] + path for path in known if len(nearest[path]) == 1)
         for path in known:
-            if len(choices[path]) == 1 and uses[choices[path][0] + path] == 1:
-                places.found[path] = choices[path][0] + path
+            if len(nearest[path]) == 1 and uses[nearest[path][0] + path] == 1:
+                places.found[path] = nearest[path][0] + path
             else:
                 places.unclear[path] = _named(path, choices[path])
 
@@ -153,9 +156,10 @@ class Locator:
         rivals = [folder for (old, folder), count in explained.items() if old == prefix and count >= most]
         best = [folder for folder in rivals if (prefix, folder) in by_more_than_a_name]
         home = _first(homes, best)
+        best = _nearest(homes, best)
         below = {path: path[len(prefix) :] for path in paths if path.startswith(prefix)}
         if home == "" and not is_from_root:
-            _warn_about_root([path for path, rest in below.items() if self.exists(rest)], rivals, places)
+            self._warn_about_root([path for path, rest in below.items() if self.exists(rest)], rivals, places)
         for path, rest in below.items():
             if home is not None:
                 places.found[path] = home + rest
@@ -166,6 +170,30 @@ class Locator:
                     places.unclear[path] = _named(rest, options)
             else:
                 places.lost.add(path)
+
+    def _warn_about_root(self, known: list[str], best: Iterable[str], places: Places) -> None:
+        """A path that exists below the root means that file. But a report of a package that
+        somebody moved can have such paths by chance."""
+        if others := sorted(folder for folder in best if folder):
+            places.warnings.append(
+                f"Its paths, for example {known[0]!r}, exist below --root, but just as many exist "
+                f"below {others[0]!r}. mutov took the files of --root. If this is wrong, "
+                f"{self.separately(others)}."
+            )
+
+    def separately(self, folders: Iterable[str]) -> str:
+        """What to do about packages with the same paths. --path-map would not help, because it
+        changes the paths of all reports."""
+        parts = [folder.strip("/").split("/") for folder in sorted(folders)]
+        # one/src/main/java and two/src/main/java are the packages one and two.
+        while len(parts) > 1 and all(parts) and len({part[-1] for part in parts}) == 1:
+            parts = [part[:-1] for part in parts]
+        package = self._root / "/".join(next((part for part in parts if part), []))
+        root, output = (shlex.quote(str(path)) for path in (package, package / "mutov-report"))
+        return (
+            "keep the reports of each package in the folder of that package, or run mutov once per "
+            f"package, for example with --root {root} --out-dir {output}"
+        )
 
     def _folders(self, path: str, homes: Iterable[str]) -> list[str]:
         """The folders that have this path below them."""
@@ -201,19 +229,17 @@ class Locator:
         return self._by_name
 
 
-def _warn_about_root(known: list[str], best: Iterable[str], places: Places) -> None:
-    """A path that exists below the root means that file. But a report of a package that somebody
-    moved can have such paths by chance."""
-    if others := sorted(folder for folder in best if folder):
-        places.warnings.append(
-            f"Its paths, for example {known[0]!r}, exist below --root, but just as many exist below "
-            f"{others[0]!r}. mutov took the files of --root. If this is wrong, leave the report in "
-            "the folder of its package, or use --path-map FROM=TO."
-        )
-
-
 def _first(homes: Iterable[str], best: Collection[str]) -> str | None:
     return next((home for home in homes if home in best), None)
+
+
+def _nearest(homes: Sequence[str], folders: list[str]) -> list[str]:
+    """Those of the folders that share the closest folder with the report: the report of a Java
+    module is in that module, but not in its src/main/java."""
+    for home in homes[: homes.index("")] if "" in homes else homes:
+        if near := [folder for folder in folders if folder.startswith(home)]:
+            return near
+    return folders
 
 
 def _is_skipped(folder: str) -> bool:

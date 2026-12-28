@@ -28,7 +28,7 @@ def test_ambiguous_the_other_way():
 
 def test_no_matching_paths(run):
     result = run(lcov({"src/a.js": {1: 1}}), stryker({"src/b.js": []}))
-    assert result.code == 2 and "--path-map" in result.err
+    assert result.code == 2 and "different projects" in result.err
 
 
 def test_same_name_in_another_folder_is_another_file():

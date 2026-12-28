@@ -3,11 +3,15 @@ this never guesses."""
 
 import posixpath
 import re
+import shlex
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from itertools import takewhile
 from pathlib import Path
 
 from mutov.model import InputError
+
+MOST_COMPARED = 100
 
 
 class Normaliser:
@@ -64,8 +68,9 @@ def match(
     coverage: Iterable[str],
     mutation: Iterable[str],
     are_different: Callable[[str, str], bool] = _never,
+    is_sure: Callable[[str], bool] = lambda path: False,
 ) -> Matches:
-    """Finds the coverage path for each mutation path.
+    """Finds the coverage path for each mutation path. is_sure: this path is right as it is.
 
     Two paths that only share their last part, such as a/index.js and b/index.js, are
     different files.
@@ -77,10 +82,43 @@ def match(
             "No file in the coverage report matches a file in the mutation report.\n"
             f"  coverage, for example: {min(covered)!r}\n"
             f"  mutation, for example: {min(mutated)!r}\n"
-            "Are both reports from the same project? If so, use --path-map FROM=TO to line the "
-            "paths up, for example --path-map /app=."
+            + _how_to_line_up(covered, mutated, are_different, is_sure)
         )
     return Matches(pairs, sorted(covered - set(pairs.values())), sorted(mutated - pairs.keys()))
+
+
+def _how_to_line_up(
+    covered: set[str],
+    mutated: set[str],
+    are_different: Callable[[str, str], bool],
+    is_sure: Callable[[str], bool],
+) -> str:
+    by_name: dict[str, list[str]] = {}
+    for path in sorted(covered):
+        by_name.setdefault(posixpath.basename(path), []).append(path)
+    best = 0
+    pair = "", ""
+    for path in sorted(mutated):
+        for other in by_name.get(posixpath.basename(path), [])[:MOST_COMPARED]:
+            if (length := common_end(path, other)) > best and not are_different(path, other):
+                best, pair = length, (path, other)
+    if not best:
+        return "They look like reports of different projects, or of different parts of one."
+    old, new = pair if not is_sure(pair[0]) else pair[::-1]
+    change = shlex.quote(f"{old[:-best].rstrip('/') or old}={new[:-best].rstrip('/') or '.'}")
+    return (
+        f"If {pair[1]!r} and {pair[0]!r} are the same file, line the paths up with "
+        f"--path-map {change}."
+    )
+
+
+def common_end(one: str, other: str) -> int:
+    """Length of the shared end of two paths, in whole segments."""
+    shared = 0
+    parts = zip(reversed(one.split("/")), reversed(other.split("/")))
+    for first, _ in takewhile(lambda pair: pair[0] and pair[0] == pair[1], parts):
+        shared += len(first) + 1
+    return shared - 1 if shared else 0
 
 
 def same_files(
@@ -137,9 +175,15 @@ def _refuse_ties(links: list[tuple[str, str]], these_name: str, others_name: str
         for path, candidates in sorted(choices.items()):
             if len(candidates) > 1:
                 listed = "\n".join(f"  {candidate!r}" for candidate in sorted(candidates))
+                first, _, rest = path.strip("/").partition("/")
+                one = min(candidates)
+                start = one[: len(one) - len(rest) - 1] if rest else one
+                change = shlex.quote(f"{'/' * path.startswith('/')}{first}={start}")
                 raise InputError(
-                    f"{path!r} matches several files in the {name} equally well:\n"
-                    f"{listed}\nUse --path-map FROM=TO to choose."
+                    f"{path!r} matches several files in the {name} equally well:\n{listed}\n"
+                    "If the other report is about only one of them, choose it, for example with "
+                    f"--path-map {change}. If it is about several packages, run mutov once per "
+                    "package."
                 )
 
 

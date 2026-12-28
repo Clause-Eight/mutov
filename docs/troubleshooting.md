@@ -24,7 +24,7 @@ Check the path, and that the tool is set to write this format. See [your languag
 | `This is a database of coverage.py or mutmut 2` | Run `coverage lcov`. For mutmut, use version 3 |
 | `This is JaCoCo's binary data` | Run the JaCoCo report goal and use `jacoco.xml` |
 | `This is Istanbul's own JSON` | Add the `lcov` reporter |
-| `This is an HTML page` | Use the LCOV, XML or JSON report of the same tool |
+| `This is an HTML page` | Use the LCOV or XML report for coverage, and the JSON or XML report for mutation |
 | `This is a folder without mutmut 3 results` | Name the `mutants` folder, or the report file inside your folder |
 | `The mutation report is empty` | The mutation run failed. Look at its log |
 | `not a file of mutmut 3` | mutov does not read mutmut 2. Update mutmut and run it again |
@@ -35,11 +35,13 @@ Check the path, and that the tool is set to write this format. See [your languag
 
 **`No file in the coverage report matches a file in the mutation report`**
 
-The message shows one path from each report. If the reports come from different folders or a container, map one to the other. For `/app/src/a.js` and `src/a.js`:
+The message shows one path from each report. mutov takes away a container's folder such as `/app` by itself. If both paths have a different folder in front, the message says how to map one to the other. For `/ci/build/src/a.js` and `/app/src/a.js`:
 
 ```sh
-mutov --path-map /app=.
+mutov --path-map /app=/ci/build
 ```
+
+If the message says that they look like different projects, no path in one report ends like a path in the other. Check that both reports are about the same code.
 
 **`... could be any of these files`**
 
@@ -49,15 +51,20 @@ The path exists in several places, such as `src/index.js` in two packages, and m
 mutov --coverage packages/api/coverage/lcov.info --mutation packages/api/reports/mutation/mutation.json
 ```
 
-If the reports are only about one package, you can add the missing folder instead:
+Or run mutov once per package, with the reports of that package only:
 
 ```sh
-mutov --path-map src=packages/api/src
+mutov --root packages/api --out-dir packages/api/mutov-report \
+      --coverage reports/api/lcov.info --mutation reports/api/mutation.json
 ```
+
+`--path-map` cannot tell packages apart, because it applies to all reports.
+
+If the message lists only one file, the path fits no file where the report starts, but it fits that one. If it is the right file, use the `--path-map` in the message. If not, the file is gone, so run both tools again.
 
 **`... matches several files in the ... equally well`**
 
-The same problem, for files that are not below `--root`. Set `--root` to your project folder, or use `--path-map`.
+The same problem, for files that are not below `--root`. If the other report is about only one of the files, choose it with the `--path-map` in the message. If it is about several packages, run mutov once per package.
 
 **`Files: ... matched, ... only in coverage`**
 
@@ -79,11 +86,15 @@ The same, for some of the files. If they are generated or deleted files, you can
 
 **`mutov assumes that ... paths mean the same file`**
 
-A path could be one of several files, which the message lists. The scores are right if both reports are about the same package, but the paths in the report are incomplete. Use `--path-map` to add the folder.
+A path could be one of several files, which the message lists. The scores are right if both reports are about the same package, but the paths in the result are incomplete. Leave both reports in the folder of the package, or use the `--root` in the message.
 
-**`mutov took the file of --root`**, **`mutov took the files of --root`** or **`so mutov used that folder`**
+**`mutov took the file of --root`** or **`mutov took the files of --root`**
 
-Paths fit in more than one folder, and mutov chose one. Check that it is the right one. If not, leave the report in the folder of its package or use `--path-map`.
+Paths fit in more than one folder, and mutov chose one. Check that it is the right one. If not, leave the reports in the folder of their package, or run mutov once per package.
+
+**`so mutov used that folder`**
+
+Only that folder has all files of the report. If it is the wrong one, the report lists files that are gone. Run its tool again.
 
 **`paths of the Cobertura report are in more than one of its source folders`**
 
@@ -91,7 +102,7 @@ The report lists several source folders and does not say which one a path belong
 
 **`The mutation reports have different source code for ... files`**
 
-The reports are from different commits, or two different files have the same name. Make all reports from the same commit. For packages, see the section above.
+The reports are from different commits, or two different files have the same name. Make all reports from the same commit. For packages, run mutov once per package.
 
 **`The reports disagree`**
 
@@ -109,11 +120,11 @@ This is normal, often in statements over several lines. They count in the scores
 
 **`git does not know ...`** or **`git finds no common commit`**
 
-CI often fetches only the last commit. Fetch everything: `fetch-depth: 0` in GitHub, `GIT_DEPTH: 0` in GitLab, `clone: depth: full` in Bitbucket.
+CI often fetches only the last commit. On your own machine, run the command in the message. In CI, fetch everything: `fetch-depth: 0` in GitHub, `GIT_DEPTH: 0` in GitLab, `clone: depth: full` in Bitbucket.
 
 **`git does not track ... files of the reports below --root`**
 
-git cannot show what changed in these files, so they are not in the results. Ignored files are often generated code, and need nothing. For a submodule, run mutov inside it with its own reports. If all files are missing, it is an error: set `--root` to your project folder.
+git cannot show what changed in these files, so they are not in the results. Ignored files are often generated code, and need nothing. For a submodule, set `--root` to its folder and use its own reports. If git tracks none of the files, it is an error. The message says what to do.
 
 **`Not in these results: ... missed changes`**
 
