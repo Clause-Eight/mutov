@@ -29,4 +29,14 @@ Run mutov in the project folder, on the same version of the code. mutov needs th
 
 mutmut does not name its kinds of change, so the report shows `mutmut` in that place.
 
+## Changes inside `cast()`
+
+The first argument of `typing.cast()` does nothing when the code runs, so no test can notice a change to it. To leave out these lines:
+
+```sh
+mutov --ignore '\bcast\('
+```
+
+This ignores every missed change that starts on such a line, also in the value that you cast. In `limit = cast(int, 50)`, a missed change from 50 to 51 is left out too. mutov prints how many it left out.
+
 A complete sample is in [examples/python](../examples/python).

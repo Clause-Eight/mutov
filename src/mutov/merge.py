@@ -28,6 +28,10 @@ class Counts:
     unmapped_mutants: int = 0
     ignored_mutants: int = 0
     """Undetected, but left out of findings and weak lines on request."""
+    timeouts: int = 0
+    """Detected, but a time limit that is too short makes them of survivors."""
+    unmeasured_survivors: int = 0
+    """Survived on lines without coverage data. Findings, but no weak lines."""
 
     def __add__(self, other: "Counts") -> "Counts":
         return Counts(*(getattr(self, f.name) + getattr(other, f.name) for f in fields(self)))
@@ -207,6 +211,11 @@ def merge_file(
                 sum(1 for mutant in counting if mutant.start_line not in hits) if coverage else 0
             ),
             ignored_mutants=len(ignored),
+            timeouts=sum(1 for mutant in counting if mutant.status is Status.TIMEOUT),
+            unmeasured_survivors=sum(
+                1 for mutant in counting if mutant.status is Status.SURVIVED
+                and mutant.start_line and mutant.start_line not in hits and id(mutant) not in ignored
+            ),
         ),
     )
 
@@ -227,7 +236,10 @@ def _warnings(files: list[MergedFile]) -> list[str]:
     warnings = []
     pending = sum(1 for f in files for m in f.mutants if m.status is Status.PENDING)
     if pending:
-        warnings.append(f"{pending} mutants are still Pending; the mutation run did not finish.")
+        warnings.append(
+            f"{pending} mutants are still Pending: the mutation run did not finish, or you chose only a "
+            "part."
+        )
     killed_unrun = missed_run = 0
     for file in files:
         hits = {line.number: line.hits for line in file.lines}

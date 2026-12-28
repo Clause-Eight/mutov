@@ -28,8 +28,14 @@ jobs:
             uv run --isolated --python "$version" pytest -q
             echo "::endgroup::"
           done
+      - name: The HTML report in a browser
+        shell: bash # with pipefail
+        run: |
+          uv run --isolated --with playwright==1.66.1 playwright install --with-deps --only-shell chromium
+          uv run --isolated --with playwright==1.66.1 pytest -q -rs tests/test_html_browser.py | tee browser.log
+          ! grep -q skipped browser.log
       - name: Types
-        run: uv run --isolated --with mypy==2.5.0 mypy --strict src
+        run: uv run --isolated mypy
       - name: The wheel works on its own
         run: |
           uv build

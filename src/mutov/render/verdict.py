@@ -2,7 +2,6 @@
 checked: no changed lines, no mutants, or only mutants that were left out."""
 
 from mutov.merge import Result
-from mutov.model import Status
 
 
 def has_judged_lines(result: Result) -> bool:
@@ -31,23 +30,17 @@ def left_out(result: Result) -> list[str]:
     notes = []
     if ignored := result.totals.ignored_mutants:
         notes.append(f"{_count(ignored, 'missed change')} left out by --ignore.")
-    if lost := _survivors_off_the_map(result):
+    if apart := result.totals.unmeasured_survivors:
         notes.append(
-            f"{_count(lost, 'missed change')} on lines without coverage data, "
-            "counted in the scores only."
+            f"{_count(apart, 'missed change')} on lines without coverage data. They count in the "
+            "scores, but not as weak lines."
+        )
+    if across := result.missed_on_unchanged:
+        notes.append(
+            f"{_count(across, 'missed change')} not shown: the code reaches into changed lines, "
+            "but starts on an unchanged line."
         )
     return notes
-
-
-def _survivors_off_the_map(result: Result) -> int:
-    count = 0
-    for file in result.files:
-        measured = {line.number for line in file.lines}
-        count += sum(
-            1 for mutant in file.mutants
-            if mutant.status is Status.SURVIVED and mutant.start_line not in measured
-        )
-    return count
 
 
 def _count(number: int, noun: str) -> str:

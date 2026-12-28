@@ -6,16 +6,16 @@ import re
 import secrets
 import sys
 import traceback
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from functools import cache, partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TextIO
 
 from mutov import gate, options, outputs, places
-from mutov.diff import changed_lines, names_in_git
+from mutov.diff import changed_lines, hidden_changes, names_in_git, names_of_changed
 from mutov.findings import findings
-from mutov.inputs import Reader
+from mutov.inputs import NO_MUTANTS, Reader
 from mutov.merge import Result, merge, names
 from mutov.model import FileMutation, FileStatus, InputError, Mutant, Status
 from mutov.paths import Matches, read_inside
@@ -70,9 +70,10 @@ def _run(chosen: options.Options) -> int:
         _print_warnings(reader.warnings)
         raise
     sources, stale = _sources(root, mutation, matches)
-    warnings = reader.warnings + stale
+    warnings = reader.warnings + _warn_about_stale(stale)
 
     changed = None
+    in_git: dict[str, str] = {}
     if chosen.diff_base is not None:
         changed = changed_lines(root, chosen.diff_base)
         in_git = names_in_git(root, names(matches))
@@ -88,12 +89,41 @@ def _run(chosen: options.Options) -> int:
     )
     if chosen.ignore:
         warnings += _not_ignorable(result, sources)
+    limits = chosen.limits
+    if changed is not None and not gate.has_measured_lines(result):
+        warnings += _warn_about_unreported(changed, names(matches))
+        base = chosen.diff_base or ""
+        # Someone who mutates only changed files gets an empty report from a branch without code.
+        is_empty = not any(file.mutants for file in mutation.values())
+        unknown = names(matches).keys() - in_git.keys()
+        if (
+            limits.any and not reader.empty_coverage
+            and not any(path in changed for path in stale)
+            and not (is_empty and _kinds(coverage) & _kinds(changed.keys() | names_of_changed(root, base)))
+            and not (unknown and hidden_changes(root, base, unknown))
+        ):
+            limits = gate.Limits()
+            warnings.append(
+                "No changed line is in the reports, so the thresholds were not applied."
+                + (" The mutation report held no mutants." if is_empty else "")
+            )
+    failed = _empty_reports(reader, mutation) if limits.any else []
+    failed += gate.failures(result.totals, limits)
+    alone = result.totals.unmeasured_survivors
+    if limits.max_weak_lines is not None and result.totals.weak <= limits.max_weak_lines and alone:
+        warnings.append(
+            f"The limit for weak lines does not count everything: {alone} surviving changes are on "
+            "lines without coverage data."
+        )
+    matches.only_pending = sum(
+        1 for path in matches.pairs if (mutants := mutation[path].mutants)
+        and all(mutant.status is Status.PENDING for mutant in mutants)
+    )
     result.warnings[:0] = warnings
 
     for text in _write_reports(chosen, result, matches, sources):
         _print(text, sys.stdout, end="")
     _summarise(result, matches, bool(chosen.ignore), say)
-    failed = gate.failures(result.totals, chosen.limits)
     for problem in failed:
         _print(f"mutov: Threshold failed. {problem}", sys.stderr)
     return 1 if failed else 0
@@ -122,7 +152,7 @@ def _reports(kind: str, given: Sequence[Path], root: Path, say: Say) -> Sequence
 def _sources(
     root: Path, mutation: dict[str, FileMutation], matches: Matches
 ) -> tuple[dict[str, str], list[str]]:
-    """The source of each file by its path in the result, and a warning if it has changed. The
+    """The source of each file by its path in the result, and the files that have changed. The
     source in the mutation report comes first, because the mutants' lines fit it."""
     sources = {}
     changed = []
@@ -134,16 +164,55 @@ def _sources(
             sources[path] = _lines(source)
         if None not in (reported, current) and _lines(reported or "") != _lines(current or ""):
             changed.append(path)
-    if not changed:
-        return sources, []
-    return sources, [
-        f"The mutation report is stale: {len(changed)} files differ from those in --root, for "
-        f"example {changed[0]!r}. Run the mutation tests again to get correct lines."
+    return sources, changed
+
+
+def _warn_about_stale(files: list[str]) -> list[str]:
+    if not files:
+        return []
+    return [
+        f"The mutation report is stale: {len(files)} files differ from those in --root, for "
+        f"example {files[0]!r}. Run the mutation tests again to get correct lines."
+    ]
+
+
+def _warn_about_unreported(changed: Mapping[str, set[int]], reported: Collection[str]) -> list[str]:
+    """The reports can lack a file that they should have, such as one without any test."""
+    kinds = _kinds(reported) - {""}
+    lost = sorted(
+        path for path, lines in changed.items()
+        if lines and path not in reported and PurePosixPath(path).suffix.lower() in kinds
+    )
+    if not lost:
+        return []
+    more = f" and {len(lost) - 3} more" if len(lost) > 3 else ""
+    return [
+        f"{len(lost)} changed files look like source code but are in neither report: "
+        f"{', '.join(map(repr, lost[:3]))}{more}. The reports may be incomplete."
     ]
 
 
 def _lines(source: str) -> str:
     return source.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _kinds(paths: Iterable[str]) -> set[str]:
+    return {PurePosixPath(path).suffix.lower() for path in paths}
+
+
+def _empty_reports(reader: Reader, mutation: dict[str, FileMutation]) -> list[str]:
+    """Nothing is weak in a report without content, so a limit would pass by mistake."""
+    problems = [
+        f"The coverage report {str(path)!r} has no measured lines. Did the tests run, and does the "
+        "coverage tool know the source folder?"
+        for path in reader.empty_coverage
+    ]
+    if not any(file.mutants for file in mutation.values()):
+        problems += [
+            f"The mutation report {str(path)!r} has no mutants. {NO_MUTANTS}"
+            for path in reader.empty_mutation
+        ]
+    return problems
 
 
 def _check_places(
@@ -225,7 +294,8 @@ def _without_code(result: Result) -> Result:
 def _check_folder(root: Path, folder: Path) -> None:
     """Security: a repository can contain a link in place of the output folder."""
     try:
-        is_in_project = folder.absolute().is_relative_to(root.absolute())
+        # Not Path.absolute(), which keeps "..".
+        is_in_project = Path(os.path.abspath(folder)).is_relative_to(os.path.abspath(root))
         leaves = is_in_project and not folder.resolve().is_relative_to(root.resolve())
     except (OSError, RuntimeError) as error:
         raise InputError(f"Cannot write to {str(folder)!r}: {error}") from error
@@ -253,13 +323,16 @@ def _write(file: Path, text: str) -> None:
 
 def _summarise(result: Result, matches: Matches, has_ignore: bool, say: Say) -> None:
     totals = result.totals
+    pending = f"{matches.only_pending} of them with only Pending mutants, " if matches.only_pending else ""
     say(
-        f"Files: {len(matches.pairs)} matched, {len(matches.coverage_only)} only in coverage, "
+        f"Files: {len(matches.pairs)} matched, {pending}{len(matches.coverage_only)} only in coverage, "
         f"{len(matches.mutation_only)} only in mutation"
     )
     say(f"Line coverage:          {percent(totals.line_coverage)}")
     say(f"Mutation score:         {percent(totals.mutation_score)}")
     say(f"Covered mutation score: {percent(totals.covered_mutation_score)}")
+    if totals.timeouts:
+        say(f"Timeouts: {totals.timeouts}, counted as detected")
     say(
         f"Lines: {totals.verified} verified, {totals.weak} weak, "
         f"{totals.unjudged} unjudged, {totals.uncovered} uncovered"
@@ -267,8 +340,10 @@ def _summarise(result: Result, matches: Matches, has_ignore: bool, say: Say) -> 
     if totals.unmapped_mutants:
         say(
             f"Mutants on lines that are not coverable: {totals.unmapped_mutants}, of which "
-            f"{_survivors_off_the_map(result)} survived. They count in the scores, not in the findings."
+            f"{_survivors_off_the_map(result)} survived. They count in the scores, not as weak lines."
         )
+    if totals.unmeasured_survivors > _survivors_off_the_map(result):  # Files without any coverage
+        say(f"Surviving changes on lines without coverage data: {totals.unmeasured_survivors}")
     if has_ignore:
         say(f"Undetected mutants left out by --ignore: {totals.ignored_mutants}")
     if result.changed is not None:

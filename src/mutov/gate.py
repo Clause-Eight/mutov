@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
-from mutov.merge import Counts
+from mutov.merge import Counts, Result
 
 
 @dataclass(frozen=True)
@@ -12,6 +12,20 @@ class Limits:
     min_mutation: Fraction | None = None
     min_covered_mutation: Fraction | None = None
     max_weak_lines: int | None = None
+
+    @property
+    def any(self) -> bool:
+        return self != Limits()
+
+
+def has_measured_lines(result: Result) -> bool:
+    """Whether the reports say anything about the lines in the result. A missed change that
+    reaches into a changed line counts, although it starts on another one."""
+    totals = result.totals
+    return bool(
+        totals.coverable_lines or totals.detected or totals.undetected or result.missed_on_unchanged
+        or any(file.mutants for file in result.files)
+    )
 
 
 def failures(totals: Counts, limits: Limits) -> list[str]:

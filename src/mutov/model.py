@@ -78,7 +78,10 @@ class FileCoverage:
             old = mine.get(line, {})
             if old.keys() != new.keys():
                 # The formats name branches differently, so joining them would count some twice.
-                better = max(old, new, key=lambda found: sum(1 for taken in found.values() if taken))
+                # If neither has more taken ones, the one with more branches hides nothing.
+                better = max(
+                    old, new, key=lambda found: (sum(1 for taken in found.values() if taken), len(found))
+                )
                 for branch in old:
                     del self.branches[branch]
                 self.branches.update(better)

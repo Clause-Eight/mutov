@@ -48,9 +48,9 @@ def test_thresholds(run, option, code, words):
 
 def test_a_threshold_does_not_suffer_from_rounding(run):
     lines = {line: int(line <= 29) for line in range(1, 101)}
-    assert run(lcov({"a": lines}), stryker({"a": []}), "--min-coverage", "29").code == 0
+    assert run(lcov({"a": lines}), stryker({"a": [(1, "Killed")]}), "--min-coverage", "29").code == 0
     lines = {line: int(line > 1) for line in range(1, 20_001)}
-    result = run(lcov({"a": lines}), stryker({"a": []}), "--min-coverage", "100")
+    result = run(lcov({"a": lines}), stryker({"a": [(1, "Killed")]}), "--min-coverage", "100")
     assert result.code == 1 and "99.99%" in result.err
 
 

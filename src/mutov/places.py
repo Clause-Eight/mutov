@@ -14,13 +14,15 @@ COVERAGE = (
     ("lcov.info",),
     ("cobertura.xml", "clover.xml"),
     ("build/logs/cobertura.xml", "build/logs/clover.xml"),  # PHPUnit
+    ("build/coverage/cobertura.xml", "build/coverage/clover.xml"),
     ("target/site/jacoco/jacoco.xml",),  # Maven
     ("build/reports/jacoco/test/jacocoTestReport.xml",),  # Gradle
 )
 MUTATION = (
     ("reports/mutation/mutation.json", "reports/mutation/mutation.html"),  # StrykerJS
     ("StrykerOutput/*/reports/mutation-report.json", "StrykerOutput/*/reports/mutation-report.html"),
-    ("infection.html", "build/infection.html", "build/logs/infection.html"),
+    ("infection.html", "build/infection.html", "build/logs/infection.html",
+     "build/infection/infection.html"),
     ("target/pit-reports/mutations.xml", "target/pit-reports/*/mutations.xml"),  # Maven
     ("build/reports/pitest/mutations.xml", "build/reports/pitest/*/mutations.xml"),  # Gradle
     ("mutants",),  # mutmut

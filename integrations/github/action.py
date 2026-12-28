@@ -7,9 +7,12 @@ command. Only this script talks to the network, and only to comment on the pull 
 import json
 import os
 import re
+import subprocess
 import sys
+import traceback
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parents[2]
@@ -17,7 +20,7 @@ FORMATS = "html,json,md,sarif,tasks"
 # (input, may be given several times on separate lines)
 VALUES = [
     ("coverage", True), ("mutation", True), ("coverage-format", False), ("mutation-format", False),
-    ("root", False), ("out-dir", False), ("path-map", True), ("ignore", True),
+    ("root", False), ("path-map", True), ("ignore", True),
     ("min-coverage", False), ("min-mutation", False), ("min-covered-mutation", False),
     ("max-weak-lines", False),
 ]
@@ -33,6 +36,7 @@ def main() -> int:
         return 2
     sys.path.insert(0, str(HOME / "src"))
     from mutov.cli import main as mutov
+    from mutov.render import percent
 
     try:
         code = mutov(_arguments())
@@ -45,7 +49,7 @@ def main() -> int:
     folder = _folder()
     summary = (folder / "mutov.md").read_text(encoding="utf-8")
     _append("GITHUB_STEP_SUMMARY", summary)
-    _outputs(folder)
+    _outputs(folder, percent)
     if _input("comment") == "true":
         _comment(summary)
     if code == 1:
@@ -64,7 +68,8 @@ def _folder() -> Path:
 def _arguments() -> list[str]:
     """--name=value, so that a value starting with a dash cannot become an option."""
     formats = FORMATS + (",github" if _input("annotations") == "true" else "")
-    arguments = [f"--format={formats}"]
+    # Always with the folder, or a setting in mutov.toml would put the reports elsewhere.
+    arguments = [f"--format={formats}", f"--out-dir={_folder()}"]
     for name, is_list in VALUES:
         text = _input(name)
         values = [row.strip() for row in text.splitlines()] if is_list else [text]
@@ -81,7 +86,26 @@ def _diff_base() -> str:
     base = _input("diff-base")
     if base != "auto":
         return base
-    return str(_event().get("pull_request", {}).get("base", {}).get("sha", ""))
+    pull = _event().get("pull_request", {})
+    return _target_of_merge(pull) or str(pull.get("base", {}).get("sha", ""))
+
+
+def _target_of_merge(pull: dict) -> str:
+    """GitHub checks out a merge of the target branch and the pull request. Its first parent is the
+    target branch as it was merged. The base in the event can be older, and would then blame the
+    pull request for what others changed."""
+    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+        return ""
+    try:
+        done = subprocess.run(
+            ["git", "rev-list", "--parents", "--max-count=1", "HEAD"],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+    except OSError:
+        return ""
+    parents = done.stdout.split()[1:]
+    is_merge = len(parents) == 2 and parents[1] == pull.get("head", {}).get("sha")
+    return parents[0] if is_merge else ""
 
 
 def _event() -> dict:
@@ -95,19 +119,19 @@ def _append(variable: str, text: str) -> None:
             file.write(text)
 
 
-def _outputs(folder: Path) -> None:
+def _outputs(folder: Path, percent: Callable[[float | None], str]) -> None:
     totals = json.loads((folder / "mutov.json").read_text(encoding="utf-8"))["totals"]
 
-    def percent(name: str) -> str:
-        return "" if totals[name] is None else f"{totals[name] * 100:.2f}"
+    def number(name: str) -> str:
+        return "" if totals[name] is None else percent(totals[name]).removesuffix("%")
 
     values = {
         "report-dir": folder,
         "sarif": folder / "mutov.sarif",
         "weak-lines": totals["line_states"]["weak"],
-        "line-coverage": percent("line_coverage"),
-        "mutation-score": percent("mutation_score"),
-        "covered-mutation-score": percent("covered_mutation_score"),
+        "line-coverage": number("line_coverage"),
+        "mutation-score": number("mutation_score"),
+        "covered-mutation-score": number("covered_mutation_score"),
     }
     # Only the folder name is free text, and a line break in it would add an output.
     _append("GITHUB_OUTPUT", "".join(
@@ -176,4 +200,10 @@ def _call(method: str, path: str, token: str, body: dict | None = None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        # Python would exit with 1, which means here that a threshold failed.
+        traceback.print_exc()
+        print("::error title=mutov::The action failed. The log of this step says why.")
+        sys.exit(2)

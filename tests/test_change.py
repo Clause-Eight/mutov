@@ -1,10 +1,12 @@
 import json
+import sys
+import time
 
 import pytest
 
 from mutov.model import Mutant, Status
 from mutov.parsers import stryker
-from mutov.render.change import describe, in_words
+from mutov.render.change import Change, describe, in_words
 
 
 def change(before, after, mutator="Any", whole_lines=False):
@@ -141,3 +143,143 @@ def test_marks_are_as_small_as_they_can_be(before, after, expected):
 ])
 def test_the_tools_own_words(told, words):
     assert in_words(told) == words
+
+
+def busy(function, *arguments):
+    """How many lines of Python run: a measure of work that does not depend on the machine."""
+    count = 0
+
+    def step(frame, event, argument):
+        nonlocal count
+        count += 1
+        return step
+
+    old = sys.gettrace()
+    sys.settrace(step)
+    try:
+        function(*arguments)
+    finally:
+        sys.settrace(old)
+    return count
+
+
+@pytest.mark.parametrize("before, after", [
+    ("\n".join(["a"] * 220), " ".join(["a"] * 219 + ["b"])),
+    ("\n".join(["a", "b"] * 110), " ".join(["a", "c", "b"] * 70)),
+    ("\n".join("ab"[n % 3 == 0] for n in range(400)), " ".join("ab"[n % 2] for n in range(300))),
+])
+@pytest.mark.parametrize("whole_lines", [True, False])
+def test_repetitive_code_does_not_keep_it_busy(before, after, whole_lines):
+    assert busy(change, before, after, "Any", whole_lines) < 1_000_000
+
+
+def test_a_long_description_does_not_keep_it_busy():
+    start = time.process_time()
+    words = in_words("removed call to " + "a/" * 40_000 + "!")
+    assert time.process_time() - start < 1
+    assert words.startswith("without the call to a/") and len(words) < 600 and words.endswith("…")
+
+
+def test_the_same_mutant_is_described_once():
+    text = ["  go(first, second, third);"]
+    mutant = Mutant("1", "a", 1, 1, "Any", "go(first, third)", Status.SURVIVED, None, 3, 27)
+    assert describe(mutant, text) is describe(mutant, list(text))
+
+
+@pytest.mark.parametrize("count", [100, 500, 5000])
+def test_the_difference_at_the_end_of_long_code_is_shown(count):
+    start = ", ".join(f"q{n}" for n in range(count))
+    parts = change(f"f({start}, old)", f"f({start}, new)").parts
+    assert [part for part in parts if part[0] != "same"] == [("del", "old"), ("ins", "new")]
+
+
+def test_long_code_without_much_in_common_still_shows_two_different_things():
+    same = "x" * 300
+    parts = change(f"{same}1 " + "a b " * 400, f"{same}2 " + "c d " * 400).parts
+    removed, added = (code for kind, code in parts if kind != "same")
+    assert removed != added
+
+
+def in_utf16(line, code):
+    """The columns of code as JavaScript counts them."""
+    start = len(line[: line.index(code)].encode("utf-16-le")) // 2 + 1
+    return start, start + len(code.encode("utf-16-le")) // 2
+
+
+def test_columns_that_count_utf16_units():
+    line = 'f("\U0001f600\U0001f600", a < b);'
+    start, end = in_utf16(line, "a < b")
+    for utf16, columns in ((True, (start, end)), (False, (start - 2, end - 2))):
+        mutant = Mutant("1", "a", 1, 1, "Any", "a <= b", Status.SURVIVED, None, *columns,
+                        has_utf16_columns=utf16)
+        parts = describe(mutant, [line]).parts
+        assert "".join(code for kind, code in parts if kind != "ins") == "a < b"
+        assert "".join(code for kind, code in parts if kind != "del") == "a <= b"
+
+
+@pytest.mark.parametrize("columns, utf16", [
+    ((5, 9), True),  # starts inside the first emoji
+    ((1, 5), True),  # ends inside it
+    ((1, 99), True), ((99, 100), True), ((1, 99), False), ((9, 5), True),
+])
+def test_impossible_columns_quote_nothing(columns, utf16):
+    mutant = Mutant("1", "a", 1, 1, "Any", "b", Status.SURVIVED, None, *columns,
+                    has_utf16_columns=utf16)
+    assert describe(mutant, ['f("\U0001f600", a);']) is None
+
+
+def in_file(path, before, after, whole_lines=False):
+    lines = before.split("\n")
+    return describe(Mutant("1", path, 1, len(lines), "Any", after, Status.SURVIVED, None, 1,
+                           len(lines[-1]) + 1, whole_lines), lines)
+
+
+def side(change, kind):
+    return "".join(code for mark, code in change.parts if mark in ("same", kind))
+
+
+@pytest.mark.parametrize("path, comment", [
+    ("a.ts", "// Stryker disable next-line Any: a long reason\n// and more\n"),
+    ("a.ts", "/* one\n two */ "), ("a.php", "# why\n"), ("a.py", "# why\n"),
+])
+def test_a_comment_at_the_start_is_not_the_change(path, comment):
+    for before, after in (("a && b", comment + "a || b"), (comment + "a && b", "a || b"),
+                          (comment + "a && b", comment + "a || b")):
+        found = in_file(path, before, after)
+        assert (side(found, "del"), side(found, "ins")) == ("a && b", "a || b")
+
+
+@pytest.mark.parametrize("path, before, after", [
+    ("a.js", '"// a" + b', '"// a" - b'), ("a.js", "'# a' + b", "'# a' - b"),
+    ("a.js", "'http://a' + b", "'http://a' - b"),
+    ("a.js", "#x + b", "#x - b"),  # a private field
+    ("a.php", "#[A(1)] f()", "#[A(2)] f()"),  # an attribute
+    ("a.py", "/ b", "// b"),  # a division
+    ("a.js", "// a\nb", "// c\nb"),  # perhaps inside a string of several lines
+])
+def test_what_only_looks_like_a_comment_stays(path, before, after):
+    found = in_file(path, before, after)
+    flat = " ".join
+    assert side(found, "del") == flat(before.split())
+    assert side(found, "ins") == flat(after.split())
+
+
+def test_a_call_removed_from_in_front_of_a_comment():
+    for path, comment in (("a.php", "// @ignore x"), ("a.py", "# noqa"), ("a.js", "/* c */")):
+        found = in_file(path, f"guard($a); {comment}", comment, whole_lines=True)
+        assert found == Change(True, [("del", "guard($a);")])
+
+
+@pytest.mark.parametrize("before, after", [
+    ("!f(y) || y < MIN || y > MAX", "(!f(y) || y < MIN) && y > MAX"),
+    ("if (! $a->b($c)) {", "if ($a->b($c)) {"),
+    ("if ($a->b($c)) {", "if (! $a->b($c)) {"),
+    ("new E('a ' . $b, 1);", "new E($b, 1);"),
+    ("is_array($e) ? ($e['m'] ?? null) : null", "is_array($e) ? (null ?? $e['m']) : null"),
+    ("f(a, b, c)", "f(a, c)"), ("f(a, b)", "f(a)"), ("return a + b", "return a"),
+    ("sign($h . '.' . $c, $k);", "sign('.' . $h . $c, $k);"),
+    ("return a", "return a + b"), ("x = a", "x = -a"), ("not a and b", "a and b"),
+])
+def test_the_spaces_beside_the_change_are_those_of_the_code(before, after):
+    found = change(before, after)
+    assert (side(found, "del"), side(found, "ins")) == (before, after)

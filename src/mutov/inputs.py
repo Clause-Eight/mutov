@@ -26,6 +26,10 @@ BEST_FIRST = (
 Report = TypeVar("Report", CoverageReport, MutationReport)
 File = TypeVar("File")
 
+NO_MUTANTS = (
+    "Either there is no code to change, or the mutation tool does not know the source folder."
+)
+
 
 class Reader:
     def __init__(self, root: Path, path_map: Iterable[tuple[str, str]]) -> None:
@@ -43,11 +47,17 @@ class Reader:
         self._in_several_sources: set[str] = set()
         """Those of the unclear paths that come from a Cobertura report with several folders."""
         self._unproven: list[str] = []
+        self.empty_coverage: list[Path] = []
+        """Reports without any measured line."""
+        self.empty_mutation: list[Path] = []
+        """Reports without any mutant."""
 
     def coverage(self, paths: Sequence[Path], chosen: str | None) -> dict[str, FileCoverage]:
         total: dict[str, FileCoverage] = {}
         for path in paths:
             report = self._read(path, lambda: _coverage_report(path, chosen))
+            if not any(file.lines for file in report.files.values()):
+                self.empty_coverage.append(path)
             files: dict[str, FileCoverage] = {}
             homes = self._locate.homes(path)
             for name, place in self._places(path, self._in_folders(report, homes), homes).items():
@@ -63,6 +73,8 @@ class Reader:
             homes = self._locate.homes(path)
             is_certain = False
             report = self._read(path, lambda: _mutation_report(path, chosen, self.root, homes))
+            if not any(file.mutants for file in report.files.values()):
+                self.empty_mutation.append(path)
             files: dict[str, FileMutation] = {}
             if report.folder:
                 # The normaliser needs a file to tell the root from a folder outside.
@@ -84,6 +96,12 @@ class Reader:
                 total[name] = FileMutation(
                     _join(before.mutants, mutation.mutants), before.source or mutation.source
                 )
+        if self.empty_mutation and len(self.empty_mutation) < len(paths):
+            # Honest for a package with only types, for example. Stryker writes such a report.
+            self.warnings.append(
+                f"{len(self.empty_mutation)} of the {len(paths)} mutation reports have no mutants, "
+                f"for example {str(self.empty_mutation[0])!r}. {NO_MUTANTS}"
+            )
         if differing:
             self.warnings.append(
                 f"The mutation reports have different source code for {len(differing)} files, for "

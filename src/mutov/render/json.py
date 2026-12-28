@@ -15,6 +15,7 @@ def render(result: Result, matches: Matches) -> str:
             "matched": len(matches.pairs),
             "coverage_only": len(matches.coverage_only),
             "mutation_only": len(matches.mutation_only),
+            "only_pending": matches.only_pending,
         },
         "warnings": result.warnings,
         "files": [_file(file) for file in result.files],
@@ -46,6 +47,8 @@ def _metrics(counts: Counts) -> dict[str, Any]:
         "detected": counts.detected,
         "undetected": counts.undetected,
         "survived": counts.survived,
+        "survived_without_coverage_data": counts.unmeasured_survivors,
+        "timeouts": counts.timeouts,
         "line_states": {
             "uncovered": counts.uncovered,
             "weak": counts.weak,
@@ -58,6 +61,7 @@ def _metrics(counts: Counts) -> dict[str, Any]:
 
 
 def _file(file: MergedFile) -> dict[str, Any]:
+    measured = {line.number for line in file.lines}
     return {
         "path": file.path,
         "status": file.status.value,
@@ -74,6 +78,7 @@ def _file(file: MergedFile) -> dict[str, Any]:
                 "mutator": mutant.mutator,
                 "replacement": mutant.replacement,
                 "status": mutant.status.value,
+                "line_has_coverage_data": mutant.start_line in measured,
                 "description": mutant.description,
             }
             for mutant in file.mutants

@@ -23,6 +23,7 @@ def render(result: Result, matches: Matches, found: Sequence[Finding]) -> str:
         [
             "## Coverage and mutation results",
             "",
+            *_scope(result),
             _headline(result),
             "",
             "| Line coverage | Mutation score | Covered mutation score |",
@@ -46,6 +47,13 @@ def render(result: Result, matches: Matches, found: Sequence[Finding]) -> str:
     return _fit(parts)
 
 
+def _scope(result: Result) -> list[str]:
+    if result.base is None:
+        return []
+    base = result.base[:12] if re.fullmatch(r"[0-9a-f]{40}", result.base) else result.base
+    return [f"Only lines changed since {_escape(base)}.", ""]
+
+
 def _headline(result: Result) -> str:
     weak = result.totals.weak
     if not weak:
@@ -65,7 +73,10 @@ def _changes(found: Sequence[Finding]) -> list[str]:
         rows.append(f"- **{_escape(path)}:{line}** {_escape(on_line[0].sentence)}{more}")
     if len(lines) > LINES:
         rows.append(f"- and {len(lines) - LINES} more lines")
-    return [*rows, "", "Most missed changes on one line first, then path and line."]
+    order = "Most missed changes on one line first, then path and line."
+    if not all(finding.has_coverage_data for finding in found):
+        order += " Lines without coverage data come last."
+    return [*rows, "", order]
 
 
 def _files(result: Result, has_changes: bool) -> list[str]:

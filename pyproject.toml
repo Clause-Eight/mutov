@@ -42,7 +42,11 @@ Issues = "https://github.com/Clause-Eight/mutov/issues"
 mutov = "mutov.cli:main"
 
 [dependency-groups]
-dev = ["mypy", "pytest"]
+dev = [
+    "jsonschema>=4.26.0",
+    "mypy",
+    "pytest",
+]
 
 [tool.hatch.version]
 path = "src/mutov/__init__.py"

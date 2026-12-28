@@ -44,7 +44,7 @@ mutation = "mutants"
 | `--min-coverage` | percent | | Fails below this line coverage |
 | `--min-mutation` | percent | | Fails below this mutation score |
 | `--min-covered-mutation` | percent | | Fails below this mutation score on covered lines |
-| `--max-weak-lines` | number | | Fails above this number of weak lines |
+| `--max-weak-lines` | number | | Fails above this number of weak lines. Does not count changes on [lines without coverage data](how-it-works.md#lines-without-coverage-data) |
 | `--ignore` | regular expression | | [Ignores noise](#ignoring-noise). Can be repeated |
 | `--version`, `--help` | | | Command line only |
 
@@ -56,10 +56,21 @@ mutation = "mutants"
 | 1 | A threshold failed. The reports were still written |
 | 2 | Wrong usage, or a report that mutov cannot read |
 
-A value equal to a threshold passes. If a score is `n/a` and has a threshold, the threshold fails and mutov says why. Otherwise a broken report would pass.
+A value equal to a threshold passes. If a score is `n/a` and has a threshold, the threshold fails and mutov says why.
 
-<!-- Pending decision: percent thresholds when a branch changed no measured line. Also in ci.md (Block later) and troubleshooting.md (Changed lines). -->
-This also happens with `--diff-base` when the branch changed no measured line, for example only documentation. `--max-weak-lines` passes in that case, so it is the better threshold for [pull requests](ci.md#block-later).
+With any threshold set, a coverage report without measured lines or a mutation report without mutants also fails. Otherwise a broken test step would pass.
+
+### When only documentation changed
+
+With `--diff-base`, all thresholds pass if the branch changed nothing that the reports measure, and mutov says so:
+
+```
+warning: No changed line is in the reports, so the thresholds were not applied.
+```
+
+The mutation report may then be empty, because some teams mutate only the changed files. This holds only if no changed file has the same extension as a file in the coverage report. A coverage report without measured lines always fails.
+
+If the branch changed source files that are in neither report, mutov warns and names them.
 
 ## Ignoring noise
 
@@ -100,6 +111,7 @@ Without `--coverage` or `--mutation`, mutov looks here, below `--root`. If it fi
 | `lcov.info` | lcov |
 | `cobertura.xml`, `clover.xml` | |
 | `build/logs/cobertura.xml`, `build/logs/clover.xml` | PHPUnit |
+| `build/coverage/cobertura.xml`, `build/coverage/clover.xml` | |
 | `target/site/jacoco/jacoco.xml` | JaCoCo with Maven |
 | `build/reports/jacoco/test/jacocoTestReport.xml` | JaCoCo with Gradle |
 
@@ -107,7 +119,7 @@ Without `--coverage` or `--mutation`, mutov looks here, below `--root`. If it fi
 |---|---|
 | `reports/mutation/mutation.json`, `reports/mutation/mutation.html` | StrykerJS |
 | `StrykerOutput/*/reports/mutation-report.json`, or `.html` | Stryker.NET, last run |
-| `infection.html`, `build/infection.html`, `build/logs/infection.html` | Infection |
+| `infection.html`, `build/infection.html`, `build/logs/infection.html`, `build/infection/infection.html` | Infection |
 | `target/pit-reports/mutations.xml`, or in a dated folder | PIT with Maven |
 | `build/reports/pitest/mutations.xml`, or in a dated folder | PIT with Gradle |
 | `mutants` | mutmut |

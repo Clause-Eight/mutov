@@ -83,9 +83,15 @@ mutov --coverage packages/api/coverage/lcov.info \
 
 A file in only one report stays in the result. "Not mutated" files have no mutation score, and files with "no coverage data" have no line coverage.
 
-## Mutants that have no line state
+## Lines without coverage data
 
-Some mutants start on a line that the coverage tool does not count, often in a statement that spans several lines. They count in the mutation score but in no line state, and they are not findings. mutov prints how many there are, and how many of them survived.
+Some mutants start on a line that the coverage report does not list, often a later line of a long statement. They count in the mutation score, but the line has no state, so it is not a weak line and does not count for `--max-weak-lines`.
+
+If such a mutant survived, mutov still lists it, after the others and marked "no coverage data for this line".
+
+## Timeouts
+
+A mutant that makes the tests run too long counts as noticed, as in the mutation tools themselves. But a time limit that is too short can turn a survivor into a timeout. So mutov prints how many there are. If there are many, raise the limit of your mutation tool. For [Infection with PHPStan](php.md#two-things-that-raise-the-score) this matters most.
 
 ## When the reports disagree
 
@@ -107,4 +113,4 @@ Deleting code can also weaken tests, but a deleted line has no line to show, so 
 
 ## Order of the findings
 
-A finding is one surviving mutant on a line that tests run. Lines with the most missed changes come first, then path, then line number. That is the whole rule.
+A finding is one surviving mutant, except on lines that coverage says never ran. Findings on lines that tests run come first, then those on [lines without coverage data](#lines-without-coverage-data). In each group, lines with the most missed changes come first, then path, then line number. That is the whole rule.

@@ -110,11 +110,15 @@ A mutant was killed on a line that coverage says never ran, or the reverse. Make
 
 **`mutants are still Pending`**
 
-The mutation run stopped before the end. The scores cover only what finished.
+The mutation run stopped before the end, or you ran only a part of the mutants. The scores cover only what finished.
+
+**`The limit for weak lines does not count everything`**
+
+Some changes survived on lines that the coverage report does not list. They are in the findings, but not in the number of weak lines. [More](how-it-works.md#lines-without-coverage-data).
 
 **`Mutants on lines that are not coverable`**
 
-This is normal, often in statements over several lines. They count in the scores and have no line state. [More](how-it-works.md#mutants-that-have-no-line-state).
+This is normal, often in statements over several lines. They count in the scores, but not as weak lines. [More](how-it-works.md#lines-without-coverage-data).
 
 ## Changed lines
 
@@ -130,10 +134,21 @@ git cannot show what changed in these files, so they are not in the results. Ign
 
 These start on an unchanged line and reach into a changed one, for example a condition over several lines. Run mutov without `--diff-base` to see them.
 
-<!-- Pending decision, see configuration.md (Exit codes). -->
+**`No changed line is in the reports, so the thresholds were not applied.`**
+
+The branch changed nothing that the reports measure, for example only documentation. Nothing to do.
+
+**`The coverage report ... has no measured lines`** or **`The mutation report ... has no mutants`**
+
+A threshold is set, and the report is empty. Usually the tests failed, or the tool does not know your source folder. Look at the log of that step.
+
+**`... changed files look like source code but are in neither report`**
+
+The message names some of them. Often these are files that no test loads, or that your tools are set to skip. Check the source settings of both tools. The thresholds do not cover these files.
+
 **`... is n/a, as there are no ... to count`**
 
-The branch changed no measured line, and a percent threshold is set. For pull requests, use `max-weak-lines`. [Why](ci.md#block-later).
+There is nothing to calculate this score from, so its threshold fails. With `--diff-base`, the changed lines often have coverage but no mutants, such as an import. Use `max-weak-lines` for pull requests. [Why](ci.md#block-later).
 
 ## The numbers are not what I expect
 

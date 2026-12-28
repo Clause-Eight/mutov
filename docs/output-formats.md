@@ -14,7 +14,7 @@ Choose with `--format`, separated by commas. The default is `html,json,md`. File
 | `github` | standard output | Annotations in GitHub Actions |
 | `text` | standard output | `path:line: message`, for terminals and editors |
 
-The last seven hold findings: surviving mutants on lines that tests run. With `--diff-base`, every format covers only the changed lines.
+The last seven hold [findings](how-it-works.md#order-of-the-findings), which are surviving mutants. With `--diff-base`, every format covers only the changed lines.
 
 `github` and `text` print only findings to standard output. The summary with the scores then goes to standard error, so you can pipe the output.
 
@@ -56,6 +56,8 @@ The schema is [mutov.schema.json](mutov.schema.json) (JSON Schema 2020-12). A sh
   ```
 
   The last one counts surviving mutants that reach into a changed line but start on an unchanged one. They are not in the totals, the thresholds or the findings.
+- `timeouts` is how many of the noticed mutants ran out of time.
+- `survived_without_coverage_data` counts surviving mutants on lines that the coverage report does not list. In `mutants`, they have `"line_has_coverage_data": false`.
 - `ignored_mutants` is how many mutants `--ignore` left out. They are not in `mutants`, but still count in the scores.
 - Files and lines are sorted and there is no timestamp, so the same input always gives the same file.
 

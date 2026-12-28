@@ -48,14 +48,57 @@ def test_missed_changes_are_in_the_order_of_the_findings():
     page = view(page_of(files), "missed")
     listed = re.findall(r'<a href="#f\d-\d">([^<]+)</a>', page)
     expected = [f"{f.path}:{f.line}" for f in findings(result_of(files)[0], {})]
-    assert listed == list(dict.fromkeys(expected)) == ["b.js:2", "a.js:5", "a.js:9", "b.js:1"]
+    assert listed == list(dict.fromkeys(expected)) == ["b.js:2", "a.js:5", "a.js:9", "b.js:1", "a.js:7"]
     assert "Tests missed 5 changes on 4 lines that they run. Lines with most missed" in page
-    assert "Not listed: 2 missed changes on lines without hits" in page
+    assert "Not listed: 1 missed change on lines that no test runs." in page
+
+
+def test_missed_changes_without_coverage_data_are_apart_from_the_weak_lines():
+    files = {
+        "b.js": ({1: 1, 4: 1}, [mutant(2), mutant(1), mutant(3, Status.KILLED)]),
+        "a.js": ({1: 1}, [mutant(8), mutant(7), mutant(7), mutant(0)]),
+    }
+    whole = page_of(files, {"b.js": "f(\n  a,\n  b)\ng()"})
+    page = view(whole, "missed")
+    weak, others = page.split("<h2")
+    links = r'<a href="#f\d-\d">([^<]+)</a>'
+    assert re.findall(links, weak) == ["b.js:1"]
+    assert re.findall(links, others) == ["a.js:7", "a.js:8", "b.js:2"]
+    assert "No coverage data for these lines" in others and "Tests missed 4 changes on 3" in others
+    assert "Tests missed 1 change on 1 line that they run." in weak
+    assert "no coverage data for this line" in row(whole, "f2-2").lower()
+    for name in ("f2-1", "f2-3", "f2-4"):
+        assert "no coverage data" not in row(whole, name).lower()
+    assert "Tests missed 2 changes, 1 of them on lines without coverage data." in view(whole, "f2")
+    start = whole.split('<section class="view"')[0]
+    assert '<a href="#no-data">4 missed changes</a> on lines without coverage data' in start
+
+
+def test_only_missed_changes_without_coverage_data():
+    whole = page_of({"a.js": ({1: 1}, [mutant(2)])})
+    page = view(whole, "missed")
+    assert "Still passes" in page and "Tests missed no changes" not in page
+    assert "no-data" not in page_of({"a.js": ({1: 1}, [mutant(1)])})
 
 
 def test_nothing_missed():
     page = view(page_of({"a.js": ({1: 1}, [mutant(1, Status.KILLED)])}), "missed")
-    assert "Tests missed no changes" in page and "<table" not in page
+    assert "No weak lines: the tests noticed every change that counts" in page
+    assert "<table" not in page
+
+
+def test_nothing_missed_because_nothing_was_tried():
+    page = view(page_of({"a.js": ({1: 1}, [])}), "missed")
+    assert "Nothing is known about these tests" in page and "missed no" not in page
+    one = {"a.js": ({1: 1}, [mutant(1)])}
+    page = view(page_of(one, is_ignored=lambda path, mutant: True), "missed")
+    assert page.count("1 missed change left out by --ignore.") == 1
+
+
+def test_a_change_that_cannot_be_shown_is_not_blamed_on_the_report():
+    odd = mutant(1, replacement="b", start_column=50, end_column=60)
+    page = page_of({"a.js": ({1: 1}, [odd])}, {"a.js": "a"})
+    assert "Still passes with a change that is not shown here" in page
 
 
 def test_ignored_changes_are_counted_and_not_shown():
@@ -129,6 +172,15 @@ def test_characters_that_reorder_text_are_spelled_out():
     page = page_of({"a.js": ({1: 1}, [])}, {"a.js": "x = '\u202e' // ok\u2066"})
     assert "[U+202E]" in page and "[U+2066]" in page
     assert not re.search("[\u202a-\u202e\u2066-\u2069]", page)
+
+
+def test_characters_that_reorder_text_in_names():
+    name = "src/\u202egnp.js"
+    odd = replace(mutant(1, description="x\u202ey"), mutator="Any\u2066")
+    files = {name: ({1: 1}, [odd]), "src/b.js": ({1: 1}, [])}
+    page = page_of(files, base="\u202eniam", changed={path: {1} for path in files})
+    assert not re.search("[\u202a-\u202e\u2066-\u2069]", page)
+    assert "[U+202E]gnp.js:1</a>" in page and "Any[U+2066]" in page
 
 
 def test_only_lines_with_a_missed_change_are_tab_stops():

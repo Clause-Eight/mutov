@@ -1,4 +1,5 @@
-name: mutov
+# Not "mutov": the Marketplace refuses the name of a GitHub user.
+name: mutov report
 description: Reads your coverage and mutation reports and shows which lines run in tests but are not really checked. Does not run tests or mutants.
 author: Clause Eight
 branding:

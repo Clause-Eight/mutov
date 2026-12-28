@@ -31,7 +31,7 @@ def render(result: Result, matches: Matches, found: list[Finding]) -> str:
             "rules": [{
                 "id": RULE,
                 "name": "SurvivingMutant",
-                "shortDescription": {"text": "Tests run this line but do not notice when it changes"},
+                "shortDescription": {"text": "Tests still pass when this line changes"},
                 "fullDescription": {"text": HELP},
                 "help": {"text": HELP},
                 "defaultConfiguration": {"level": "warning"},

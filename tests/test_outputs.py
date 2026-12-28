@@ -2,6 +2,7 @@
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -143,12 +144,13 @@ def test_github_writes_one_warning_per_line():
 
 def test_github_says_how_many_it_leaves_out():
     rows = github.render(*many(1, 14)).splitlines()
-    assert len(rows) == 11 and "4 more weak lines" in rows[-1]
+    assert len(rows) == 11 and "4 more lines" in rows[-1]
 
 
 HOSTILE = [
     "x\n::set-output name=a::b", "x\r\n::stop-commands::t", "::add-mask::a", "##[add-mask]a",
     "a%0A::error::b", "\u2028::error::b", "\x1b[31m", "a,line=9::b", "\u202egnp.js",
+    "##vso[task.setvariable variable=X]y",
 ]
 
 
@@ -159,9 +161,11 @@ def test_reports_cannot_inject_workflow_commands(value):
     assert len(rows) == 2 and rows[0].startswith("::warning file=")
     name, properties, _ = re.fullmatch(r"::(\w+) (.*?)::(.*)", rows[0]).groups()
     assert name == "warning" and re.fullmatch(r"file=[^,:]*,line=1,title=[\w ]+", properties)
+    assert "##[" not in rows[0] and "##vso[" not in rows[0]
     assert "%0A::" not in rows[0] and "\x1b" not in rows[0]
     for row in text.render(*built).splitlines():
-        assert not row.lstrip().startswith("::") and "##[" not in row and row.isprintable()
+        assert not row.lstrip().startswith("::") and row.isprintable()
+        assert "##[" not in row and "##vso[" not in row
 
 
 def test_text_rows_are_clickable():
@@ -202,6 +206,9 @@ def test_report_text_in_tasks_stays_inside_the_fence(value):
     ("src/A.php", "vendor/bin/infection --id=0"),
     ("src/main/java/org/x/A.java", "-DtargetClasses=org.x.A"),
     ("org/x/A.java", "-DtargetClasses=org.x.A"),
+    ("src/main/java/com/acme/java/Foo.java", "-DtargetClasses=com.acme.java.Foo"),
+    ("java/src/test-lib/kotlin/com/x/Foo.kt", "-DtargetClasses=com.x.Foo"),
+    ("com/acme/java/Foo.java", "-DtargetClasses=com.acme.java.Foo"),
     ("a.py", "mutmut run 0"),
 ])
 def test_each_task_says_how_to_prove_it(path, command):
@@ -269,6 +276,9 @@ def test_nothing_checked_never_reads_as_all_good(case, module):
     inputs, options = NOTHING_JUDGED[case]
     page = module.render(*build(*inputs, **options))
     assert "No weak lines" not in page and "noticed every" not in page
+    if case == "only off the map" and module is not markdown:
+        assert "no coverage data for this line" in page
+        return
     assert "there is nothing to check" in page or "Nothing is known" in page
     assert ("No changed line is in the reports" in page) == (case == "no changed line")
     assert ("1 missed change left out by --ignore" in page) == (case == "all ignored")
@@ -293,3 +303,17 @@ def test_weak_line_without_a_finding_is_not_nothing():
     built = build({"a.js": {1: 1}}, stryker({"a.js": [(1, "NoCoverage")]}))
     assert "did not test its changes on 1 covered line" in tasks.render(*built)
     assert "1 line runs in tests" in markdown.render(*built)
+
+
+def test_markdown_names_the_base_of_a_diff():
+    page = markdown.render(*build({"a.js": {1: 1}}, SURVIVOR, base="origin/x|y", changed={"a.js": {1}}))
+    assert "Only lines changed since origin/x&#124;y" in page
+    assert "Only lines changed" not in markdown.render(*golden())
+    page = markdown.render(*build({"a.js": {1: 1}}, SURVIVOR, base="a1" * 20, changed={"a.js": {1}}))
+    assert "since a1a1a1a1a1a1." in page
+
+
+def test_changes_that_reach_into_changed_lines_are_counted():
+    result, matches, found = build({"a.js": {1: 1}}, SURVIVOR, base="main", changed={"a.js": {1}})
+    result = replace(result, missed_on_unchanged=2)
+    assert "2 missed changes not shown" in markdown.render(result, matches, found)

@@ -1,6 +1,8 @@
-"""Findings: the surviving mutants on lines that the tests run.
+"""Findings: the surviving mutants on lines that the tests run, and then those on lines without
+coverage data, such as the later lines of a long statement.
 
-Order: the lines with most missed changes come first, then path and line. There is no score.
+Order in each group: the lines with most missed changes come first, then path and line. There is no
+score.
 """
 
 import hashlib
@@ -10,6 +12,8 @@ from dataclasses import dataclass
 from mutov.merge import MergedFile, Result
 from mutov.model import Mutant, Status
 from mutov.render.change import Change, describe, in_words
+
+NO_DATA = " (no coverage data for this line)"
 
 
 @dataclass(frozen=True)
@@ -24,12 +28,16 @@ class Finding:
     """The mutation tool's own text, or an empty string."""
     id: str
     """Stays the same when other lines of the file move."""
+    has_coverage_data: bool = True
+    """False: the coverage report does not have this line. It is not a weak line, and does not
+    count for --max-weak-lines."""
 
 
 def findings(
     result: Result, sources: dict[str, str], *, with_code: bool = True
 ) -> list[Finding]:
-    """One finding for each surviving mutant on a covered line.
+    """One finding for each surviving mutant, except on lines that coverage says never ran. Those
+    on lines without coverage data come last.
 
     sources: the text of each file, by its path in the result. A path may be missing.
     with_code: False keeps code out of the sentences and descriptions.
@@ -40,16 +48,22 @@ def findings(
     ]
     missed = Counter((finding.path, finding.line) for finding in found)
     # The sort is stable, so the mutants of one line keep the order of the result.
-    return sorted(found, key=lambda f: (-missed[f.path, f.line], f.path, f.line))
+    return sorted(found, key=lambda f: (
+        not f.has_coverage_data, -missed[f.path, f.line], f.path, f.line
+    ))
 
 
 def _in_file(file: MergedFile, source: str, with_code: bool) -> list[Finding]:
-    covered = {line.number for line in file.lines if line.hits}
+    hits = {line.number: line.hits for line in file.lines}
     text = source.split("\n") if source else []
     seen: Counter[str] = Counter()
     found = []
     for mutant in file.mutants:
-        if mutant.status is not Status.SURVIVED or mutant.start_line not in covered:
+        # A mutant without a known line has line 0, and no place to show.
+        if mutant.status is not Status.SURVIVED or not mutant.start_line:
+            continue
+        has_data = mutant.start_line in hits
+        if has_data and not hits[mutant.start_line]:
             continue
         fingerprint = _fingerprint(file.path, mutant, text)
         seen[fingerprint] += 1
@@ -59,9 +73,10 @@ def _in_file(file: MergedFile, source: str, with_code: bool) -> list[Finding]:
                 line=mutant.start_line,
                 end_line=mutant.end_line,
                 mutator=mutant.mutator,
-                sentence=_sentence(mutant, text, with_code),
+                sentence=_sentence(mutant, text, with_code) + ("" if has_data else NO_DATA),
                 description=(mutant.description or "") if with_code else "",
                 id=_number(fingerprint, seen[fingerprint]),
+                has_coverage_data=has_data,
             )
         )
     return found

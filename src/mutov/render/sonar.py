@@ -12,7 +12,7 @@ from mutov.render.plain import plain
 
 RULE = {
     "id": "surviving-mutant",
-    "name": "Tests run this line but do not notice when it changes",
+    "name": "Tests still pass when this line changes",
     "description": (
         "A mutation testing tool changed this line and every test still passed. "
         "The cure can be a new input, a stronger check, or nothing if the change makes no difference."

@@ -58,6 +58,8 @@ class Matches:
     mutation_only: list[str]
     names: dict[str, str] = field(default_factory=dict)
     """For a matched mutation path: which of its two paths exists, if only one does."""
+    only_pending: int = 0
+    """Matched files whose mutants were all not run."""
 
 
 def _never(one: str, other: str) -> bool:

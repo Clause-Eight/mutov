@@ -3,12 +3,12 @@
 from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.paths import Matches
-from mutov.render.plain import log_line, plain
+from mutov.render.plain import plain
+from mutov.safe import safe_line
 
 
 def render(result: Result, matches: Matches, found: list[Finding]) -> str:
     return "".join(
-        f"{log_line(f'{f.path}:{f.line}: {f.sentence}')} [{plain(f.mutator)}]".replace("##[", "## [")
-        + "\n"
+        safe_line(f"{f.path}:{f.line}: {plain(f.sentence)} [{plain(f.mutator)}]") + "\n"
         for f in found
     )

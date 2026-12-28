@@ -10,7 +10,7 @@ from mutov.paths import Normaliser, match, read_inside
 def test_container_prefix(run):
     result = run(lcov({"/app/src/a.js": {1: 1}}), stryker({"src/a.js": [(1, "Killed")]}))
     assert result.code == 0
-    assert result.report["matching"] == {"matched": 1, "coverage_only": 0, "mutation_only": 0}
+    assert result.report["matching"] == {"matched": 1, "coverage_only": 0, "mutation_only": 0, "only_pending": 0}
     assert result.report["files"][0]["path"] == "src/a.js"
     assert "Files: 1 matched, 0 only in coverage, 0 only in mutation" in result.out
 

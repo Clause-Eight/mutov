@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import lcov, stryker
+
 REPO = Path(__file__).parent.parent
 FIXTURES = REPO / "tests" / "fixtures"
 ACTION = REPO / "integrations" / "github" / "action.py"
@@ -70,6 +72,7 @@ def action(tmp_path, server):
             "MUTOV_ANNOTATIONS": "true",
             "MUTOV_COMMENT": "true",
             "MUTOV_TOKEN": "t0ken",
+            "GITHUB_EVENT_NAME": inputs.pop("_EVENT", "pull_request"),
         } | {f"MUTOV_{name}": value for name, value in inputs.items()}
         done = python(ACTION, cwd=tmp_path, env=env)
         done.summary = _read(tmp_path / "summary")
@@ -81,6 +84,14 @@ def action(tmp_path, server):
 
 def _read(path):
     return path.read_text() if path.exists() else ""
+
+
+def git(folder, *arguments):
+    done = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+         *arguments], cwd=folder, capture_output=True, text=True, check=True,
+    )
+    return done.stdout.strip()
 
 
 COMMENTS = "/repos/o/r/issues/7/comments"
@@ -253,3 +264,53 @@ def test_jetbrains_filter_fits_the_text_output(tmp_path):
 def test_action_comment_name_cannot_end_the_marker(action, server):
     action(NAME="a --><b>")
     assert server.requests[-1][2]["body"].startswith("<!-- mutov a b -->\n")
+
+
+@pytest.mark.parametrize("event_name, files", [("pull_request", 1), ("workflow_dispatch", 2)])
+def test_action_auto_base_after_the_target_branch_moved(action, tmp_path, event_name, files):
+    """GitHub checks out a merge of the target branch and the pull request. The base in the event can
+    be older than that target branch, and then holds back what other people changed."""
+    repo = tmp_path
+    git(repo, "init", "-q", "-b", "main")
+    for name in ("x.js", "y.js"):
+        (repo / name).write_text("one\n")
+    git(repo, "add", "x.js", "y.js")
+    git(repo, "commit", "-qm", "base")
+    old = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-qb", "topic")
+    (repo / "y.js").write_text("two\n")
+    git(repo, "commit", "-qam", "mine")
+    head = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "main")
+    (repo / "x.js").write_text("two\n")
+    git(repo, "commit", "-qam", "not mine")
+    git(repo, "checkout", "-q", "--detach")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge", "topic")
+    (repo / "event.json").write_text(json.dumps(
+        {"pull_request": {"number": 7, "base": {"sha": old}, "head": {"sha": head}}}
+    ))
+    (repo / "c.lcov").write_text(lcov({"x.js": {1: 1}, "y.js": {1: 1}}))
+    (repo / "m.json").write_text(stryker({"x.js": [(1, "Survived")], "y.js": [(1, "Survived")]}))
+    done = action(DIFF_BASE="auto", COVERAGE="c.lcov", MUTATION="m.json", _EVENT=event_name)
+    assert done.returncode == 0, done.stderr
+    assert done.outputs["weak-lines"] == str(files)
+
+
+def test_action_outputs_never_round_up_to_100(action, tmp_path):
+    (tmp_path / "c.lcov").write_text(lcov({"a.js": {n: int(n > 1) for n in range(1, 30_001)}}))
+    (tmp_path / "m.json").write_text(stryker({"a.js": []}))
+    done = action(COVERAGE="c.lcov", MUTATION="m.json")
+    assert (done.outputs["line-coverage"], done.outputs["mutation-score"]) == ("99.99", "")
+
+
+def test_action_folder_from_the_settings_file(action, tmp_path):
+    (tmp_path / "mutov.toml").write_text('out-dir = "elsewhere"\n')
+    done = action(OUT_DIR="")
+    assert done.returncode == 0, done.stderr
+    assert done.outputs["report-dir"] == "mutov-report"
+
+
+def test_action_unexpected_error_is_not_a_failed_threshold(action, tmp_path):
+    (tmp_path / "event.json").write_text("not json")
+    done = action()
+    assert done.returncode == 2 and "::error" in done.stdout

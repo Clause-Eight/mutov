@@ -53,7 +53,8 @@
       "required": [
         "matched",
         "coverage_only",
-        "mutation_only"
+        "mutation_only",
+        "only_pending"
       ],
       "properties": {
         "matched": {
@@ -67,6 +68,11 @@
         "mutation_only": {
           "type": "integer",
           "minimum": 0
+        },
+        "only_pending": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Matched files whose mutants are all Pending."
         }
       },
       "description": "Number of files."
@@ -100,7 +106,9 @@
         "survived",
         "line_states",
         "unmapped_mutants",
-        "ignored_mutants"
+        "ignored_mutants",
+        "survived_without_coverage_data",
+        "timeouts"
       ],
       "properties": {
         "line_coverage": {
@@ -202,6 +210,16 @@
           "type": "integer",
           "minimum": 0,
           "description": "Undetected mutants left out by --ignore. They still count in the scores."
+        },
+        "survived_without_coverage_data": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Surviving mutants on lines that the coverage report does not list. Not counted as weak lines."
+        },
+        "timeouts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Mutants with the status Timeout. Also counted in detected."
         }
       }
     },
@@ -276,7 +294,8 @@
         "mutator",
         "replacement",
         "status",
-        "description"
+        "description",
+        "line_has_coverage_data"
       ],
       "properties": {
         "id": {
@@ -320,6 +339,10 @@
             "null"
           ],
           "description": "The mutation tool's own text. Null if there is none, or with --no-source."
+        },
+        "line_has_coverage_data": {
+          "type": "boolean",
+          "description": "Whether the coverage report lists the start line."
         }
       }
     }

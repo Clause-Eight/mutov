@@ -31,10 +31,11 @@ def test_sentences():
     assert bare.sentence == "Tests still pass with this change: Any"
 
 
-def test_only_survivors_on_covered_lines():
+def test_only_survivors_and_not_on_lines_that_never_ran():
     others = [s for s in Status if s is not Status.SURVIVED]
     mutants = [mutant(1, "x", status=status) for status in others]
-    assert found([*mutants, mutant(3, "x"), mutant(4, "x")], hits={1: 1, 4: 0}) == []
+    listed = found([*mutants, mutant(3, "x"), mutant(4, "x")], hits={1: 1, 4: 0})
+    assert [(finding.line, finding.has_coverage_data) for finding in listed] == [(3, False)]
 
 
 def test_most_missed_changes_first_then_line():

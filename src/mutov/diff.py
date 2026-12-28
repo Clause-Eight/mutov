@@ -55,6 +55,41 @@ def changed_lines(root: Path, ref: str) -> dict[str, set[int]]:
     return changed
 
 
+def names_of_changed(root: Path, ref: str) -> set[str]:
+    """All files that changed since the merge base, also those without a new line: deleted,
+    renamed and mode changes."""
+    base = _checked(root, "merge-base", f"{ref}^{{commit}}", "HEAD").decode().strip()
+    listed = _checked(
+        root, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--relative",
+        "--ignore-submodules", base, "--", ".",
+    )
+    return {_text(name) for name in listed.split(b"\0") if name}
+
+
+def hidden_changes(root: Path, ref: str, paths: Collection[str]) -> bool:
+    """Whether a file of these can have changes since the merge base that git does not show line
+    by line: it is in a submodule that changed, or marked as unchanged."""
+    base = _checked(root, "merge-base", f"{ref}^{{commit}}", "HEAD").decode().strip()
+    raw = _checked(
+        root, "diff", "--raw", "-z", "--no-renames", "--no-ext-diff", "--relative",
+        "--ignore-submodules=none", base, "--", ".",
+    ).split(b"\0")
+    # Each change is two entries: ":old-mode new-mode ..." and the path.
+    modules = [
+        _text(name) for about, name in zip(raw[::2], raw[1::2])
+        if b"160000" in about.lstrip(b":").split()[:2]
+    ]
+    listed = _checked(root, "ls-files", "-v", "-z", "--cached", "--", ".")
+    marked = {
+        _text(entry[2:]) for entry in listed.split(b"\0")
+        if entry[:1] == b"S" or entry[:1].islower()
+    }
+    return any(
+        path in marked or any(path.startswith(f"{module}/") for module in modules)
+        for path in paths
+    )
+
+
 def _how_to_fetch(ref: str) -> str:
     name = ref.removeprefix("origin/")
     if not BRANCH.fullmatch(name) or COMMIT.fullmatch(name):

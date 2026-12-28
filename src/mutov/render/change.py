@@ -1,17 +1,29 @@
 """Works out what a mutant did to the code, short enough to read on one line."""
 
+import hashlib
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from difflib import SequenceMatcher
+from difflib import Match, SequenceMatcher
+from pathlib import PurePosixPath
 
 from mutov.model import Mutant
 
 TOKEN = re.compile(r"\$?\w+|\s+|[-+*/%=!<>&|?.:^~]+|.", re.S)
+# A quoted "." is one token, or its quotes would match those of other strings.
+MARK = r"""'[^\w'\\\n]+'|"[^\w"\\\n]+\""""
+TEXT = r"""'[^'\\\n]*'|"[^"\\\n]*\""""
 SIMILAR, SIMILAR_LINES = 0.6, 0.75
 CONTEXT, LONGEST = 40, 90
 SHORT = 20
-MOST_TOKENS = 600
+
+# Security: reports are untrusted, and comparing repetitive code takes cubic time. Beyond these
+# limits the change is told in less detail, or not at all.
+MOST_TOKENS, MOST_CODE = 600, 20_000
+MOST_STEPS = 100_000
+MOST_WORDS = 500
+MOST_KEPT = 50_000
 
 Step = tuple[str, int, int, int, int]
 """As from SequenceMatcher: a kind, a range in the old tokens and one in the new tokens."""
@@ -41,6 +53,9 @@ TOLD = (
 )
 PACKAGE = re.compile(r"\b(?:[\w$]+/)+(?=[\w$]+(?:::|$))")
 
+SLASHES, HASH = r"//[^\n]*(?:\n|\Z)|/\*.*?\*/", r"#(?!\[)[^\n]*(?:\n|\Z)"
+COMMENTS = {".php": f"{SLASHES}|{HASH}", ".py": HASH}
+
 
 @dataclass(frozen=True)
 class Change:
@@ -51,15 +66,63 @@ class Change:
     """What was removed, when the report does not say which one."""
 
 
+class _TooMuch(Exception):
+    pass
+
+
+class _Matcher(SequenceMatcher[str]):
+    """Gives up when the comparisons take more than a fixed number of steps in all."""
+
+    def __init__(self, new: list[str]) -> None:
+        self.steps = 0
+        self.old: Sequence[str] = []
+        self.new = Counter(new)
+        self.size = len(new)
+        super().__init__(None, [], new, autojunk=False)
+
+    def spend(self, steps: int) -> None:
+        self.steps += steps
+        if self.steps > MOST_STEPS:
+            raise _TooMuch
+
+    def set_seq1(self, a: Sequence[str]) -> None:
+        self.old = a
+        super().set_seq1(a)
+
+    def find_longest_match(
+        self, alo: int = 0, ahi: int | None = None, blo: int = 0, bhi: int | None = None
+    ) -> Match:
+        self.spend(sum(1 + self.new[token] for token in self.old[alo:ahi]))
+        return super().find_longest_match(alo, ahi, blo, bhi)
+
+
+_described: dict[tuple[Mutant, bytes], Change | None] = {}
+
+
 def describe(mutant: Mutant, text: list[str]) -> Change | None:
-    """None when the report does not say what changed."""
+    """None when the report does not say what changed, or not in a way that can be shown."""
+    lines = text[max(mutant.start_line - 1, 0) : mutant.end_line]
+    # Every output format asks for the same mutants. A digest, as the lines can be a whole file.
+    digest = hashlib.sha256("\n".join(lines).encode("utf-8", "surrogatepass")).digest()
+    key = (mutant, digest)
+    if key not in _described:
+        if len(_described) >= MOST_KEPT:
+            _described.clear()
+        _described[key] = _describe(mutant, text)
+    return _described[key]
+
+
+def _describe(mutant: Mutant, text: list[str]) -> Change | None:
     if mutant.replacement is None:
         return None
     before = _original(mutant, text)
+    if before is None:
+        return None
     after = mutant.replacement.strip()
     if not before.strip():
         return Change(False, [("ins", _shorten(_one_line(after)))]) if after else None
     is_lossy = mutant.is_whole_lines and "\n" in before
+    before, after = _without_comments(before, after, mutant.file)
     if is_lossy and mutant.mutator in PARTS:
         parts = _difference(before, after, True) if after else []
         kinds = {kind for kind, _ in parts}
@@ -71,10 +134,14 @@ def describe(mutant: Mutant, text: list[str]) -> Change | None:
     if re.fullmatch(r"\{\s*\S.*\}", before, re.S) and re.fullmatch(r"\{\s*\}", after):
         # "without go();" reads better than "with {} instead of { go(); }".
         return Change(True, [("del", _shorten(_one_line(before.strip()[1:-1])))])
+    comment = _comments(after, mutant.file)
+    if comment == after and before.rstrip().endswith(after) and not is_lossy:
+        code = before.rstrip()[: -len(after)]
+        return Change(True, [("del", _shorten(_one_line(code)))]) if code.strip() else None
     if after == ";" and before.rstrip().endswith(";"):
         return Change(True, [("del", _shorten(_one_line(before)))])
     parts = _difference(before, after, is_lossy)
-    if len(_tokens(before)) < 3 and len(before) <= SHORT:
+    if len(before) <= SHORT and len(_tokens(before)) < 3:
         parts = _surrounded(parts, mutant, text)
     marks = [(kind, code) for kind, code in parts if kind != "same"]
     if is_lossy:
@@ -86,9 +153,32 @@ def describe(mutant: Mutant, text: list[str]) -> Change | None:
     return Change(False, parts) if marks else None
 
 
+def _without_comments(before: str, after: str, path: str) -> tuple[str, str]:
+    """A tool can move the comments above the code into its replacement."""
+    old, new = _comments(before, path), _comments(after, path)
+    is_moved = not old or not new or old.split() == new.split()
+    code = before.strip()[len(old) :], after.strip()[len(new) :]
+    # Comments that differ, or are all there is, could be the change.
+    return code if (old or new) and is_moved and all(code) else (before, after)
+
+
+def _comments(code: str, path: str) -> str:
+    """The comments at the start, with the space after them."""
+    code = code.strip()
+    pattern = re.compile(COMMENTS.get(PurePosixPath(path).suffix.lower(), SLASHES), re.S)
+    end = 0
+    while found := pattern.match(code, end):
+        end = found.end()
+        while end < len(code) and code[end].isspace():
+            end += 1
+    return code[:end]
+
+
 def in_words(description: str) -> str:
     """How the tool's own text ends a sentence such as "Tests still pass ..."."""
     text = _one_line(description.split("```")[0])
+    if len(text) > MOST_WORDS:
+        text = text[:MOST_WORDS].rstrip() + "…"
     for pattern, words in TOLD:
         found = re.fullmatch(pattern, text.rstrip("."), re.I)
         if found:
@@ -97,16 +187,32 @@ def in_words(description: str) -> str:
     return f"with this change: {first}" if first else "with this change"
 
 
-def _original(mutant: Mutant, text: list[str]) -> str:
-    """The code that the mutant replaced."""
+def _original(mutant: Mutant, text: list[str]) -> str | None:
+    """The code that the mutant replaced. None when its columns do not fit the source."""
     lines = text[mutant.start_line - 1 : mutant.end_line]
     if len(lines) != mutant.end_line - mutant.start_line + 1:
         return ""
     if mutant.is_whole_lines:
         return "\n".join(lines).strip()
-    lines[-1] = lines[-1][: mutant.end_column - 1]
-    lines[0] = lines[0][mutant.start_column - 1 :]
+    start = _index(lines[0], mutant.start_column, mutant.has_utf16_columns)
+    end = _index(lines[-1], mutant.end_column, mutant.has_utf16_columns)
+    if start is None or end is None or (len(lines) == 1 and end < start):
+        return None
+    lines[-1] = lines[-1][:end]
+    lines[0] = lines[0][start:]
     return "\n".join(lines)
+
+
+def _index(line: str, column: int, is_utf16: bool) -> int | None:
+    """None for a column beyond the line, or between the two halves of a character."""
+    index = column - 1
+    if is_utf16 and not line.isascii():
+        units = line.encode("utf-16-le", "surrogatepass")
+        if not 0 <= index <= len(units) // 2:
+            return None
+        before = units[: 2 * index].decode("utf-16-le", "surrogatepass")
+        return len(before) if line.startswith(before) else None
+    return index if 0 <= index <= len(line) else None
 
 
 def _surrounded(
@@ -116,7 +222,10 @@ def _surrounded(
     if mutant.is_whole_lines or mutant.start_line != mutant.end_line:
         return parts
     line = text[mutant.start_line - 1]
-    start, end = mutant.start_column - 1, mutant.end_column - 1
+    start = _index(line, mutant.start_column, mutant.has_utf16_columns)
+    end = _index(line, mutant.end_column, mutant.has_utf16_columns)
+    if start is None or end is None:
+        return parts
     code = line[start:end]
     start += len(code) - len(code.lstrip())
     end -= len(code) - len(code.rstrip())
@@ -130,27 +239,31 @@ def _surrounded(
 
 
 def _difference(before: str, after: str, only_changed_lines: bool) -> list[tuple[str, str]]:
+    # Lines that fit nowhere are not worth guessing about.
+    vague = [] if only_changed_lines else _replaced(before, after)
+    if max(len(before), len(after)) > MOST_CODE:
+        return vague
     new = _tokens(after)
     lines = [_tokens(line + "\n") for line in before.split("\n")]
     old, start, end = [token for line in lines for token in line], 0, len(lines)
-    if only_changed_lines and len(old) <= 20 * MOST_TOKENS:
-        old, start, end = _closest(lines, new)
-    matcher = SequenceMatcher(None, _words(old), _words(new), autojunk=False)
-    needed = SIMILAR_LINES if only_changed_lines else SIMILAR
-    if len(old) > MOST_TOKENS or len(new) > MOST_TOKENS or matcher.ratio() < needed:
-        # Lines that fit nowhere are not worth guessing about.
-        return [] if only_changed_lines else [
-            ("del", _shorten(_one_line(before))), ("ins", _shorten(_one_line(after)))
-        ]
+    matcher = _Matcher(_words(new))
+    try:
+        if only_changed_lines:
+            old, start, end = _closest(lines, matcher)
+        if max(len(old), len(new)) > MOST_TOKENS:
+            return vague
+        matcher.set_seq1(_words(old))
+        if matcher.ratio() < (SIMILAR_LINES if only_changed_lines else SIMILAR):
+            return vague
+    except _TooMuch:
+        return vague
     parts = []
     for kind, a, b, c, d in _tidy(_joined(matcher.get_opcodes(), old), old):
         if kind == "equal":
             # The new code's spacing, as a formatter may have joined its lines.
-            parts.append(("same", "".join(new[c:d])))
+            parts.append(("same", "".join(new[c:d]).rstrip()))
         else:
-            removed, added = "".join(old[a:b]), "".join(new[c:d])
-            space = " " if (added or removed)[-1].isspace() else ""
-            parts += [*_inside(removed.rstrip(), added.rstrip()), ("same", space)]
+            parts += _marked(old, a, b, new, c, d)
     parts = [(kind, re.sub(r"\s+", " ", code)) for kind, code in parts if code]
     shown = []
     for index, (kind, code) in enumerate(parts):
@@ -166,12 +279,73 @@ def _difference(before: str, after: str, only_changed_lines: bool) -> list[tuple
     return shown
 
 
+def _marked(
+    old: list[str], a: int, b: int, new: list[str], c: int, d: int
+) -> list[tuple[str, str]]:
+    """The change from old[a:b] to new[c:d], with the spaces that each side has beside it."""
+    was, now = (_has_space(old, a), _has_space(old, b)), (_has_space(new, c), _has_space(new, d))
+    # Without code there is one space, not two. It goes where the other side has one.
+    if a == b:
+        was = (was[0] and not (now[1] and not now[0]), was[0] and now[1] and not now[0])
+    if c == d:
+        now = (now[0] and not (was[1] and not was[0]), now[0] and was[1] and not was[0])
+    before, after = was[0] and now[0], was[1] and now[1]
+
+    def spaced(code: str, has: tuple[bool, bool]) -> str:
+        return " " * (has[0] and not before) + code.rstrip() + " " * (has[1] and not after)
+
+    removed, added = spaced("".join(old[a:b]), was), spaced("".join(new[c:d]), now)
+    return [("same", " " * before), *_inside(removed, added), ("same", " " * after)]
+
+
+def _has_space(tokens: list[str], index: int) -> bool:
+    """Whether there is a space in front of a token. A line break inside brackets is none."""
+    if not 0 < index < len(tokens):
+        return False
+    last = tokens[index - 1]
+    is_break = "\n" in last and (last.rstrip()[-1:] in "([{" or tokens[index][0] in ")]}")
+    return last[-1].isspace() and not is_break
+
+
 def _inside(removed: str, added: str) -> list[tuple[str, str]]:
     """Marks only "XX" as added when "XXname" takes the place of "name"."""
     if removed in added and re.search(r"[^\W\d]\w", removed):
         before, _, after = added.partition(removed)
         return [("ins", before), ("same", removed), ("ins", after)]
+    if removed and added and _shorten(_one_line(removed)) == _shorten(_one_line(added)):
+        return _replaced(removed, added)
     return [("del", removed), ("ins", added)]
+
+
+def _replaced(before: str, after: str) -> list[tuple[str, str]]:
+    """All of the code, or only the part that differs if both would be cut to the same text."""
+    before, after = _one_line(before), _one_line(after)
+    if _shorten(before) != _shorten(after) and max(len(before), len(after)) <= MOST_CODE:
+        return [("del", _shorten(before)), ("ins", _shorten(after))]
+    start = _shared(before, after)
+    # Whole words are easier to read.
+    word = re.search(r"\w+\Z", before[max(start - CONTEXT, 0) : start])
+    start -= len(word[0]) if word and len(word[0]) < CONTEXT else 0
+    same, before, after = before[:start], before[start:], after[start:]
+    size = _shared(before[::-1], after[::-1])
+    end = len(before) - size
+    parts = [
+        ("same", _context(same, True, False)), ("del", _shorten(before[:end])),
+        ("ins", _shorten(after[: len(after) - size])), ("same", _context(before[end:], False, True)),
+    ]
+    return [part for part in parts if part[1]]
+
+
+def _shared(one: str, other: str) -> int:
+    """The length of the common start. Halving is much faster than a loop over the characters."""
+    low, high = 0, min(len(one), len(other))
+    while low < high:
+        middle = (low + high + 1) // 2
+        if one[low:middle] == other[low:middle]:
+            low = middle
+        else:
+            high = middle - 1
+    return low
 
 
 def _joined(steps: Sequence[Step], old: list[str]) -> list[Step]:
@@ -206,20 +380,20 @@ def _tidy(steps: list[Step], old: list[str]) -> list[Step]:
     return moved
 
 
-def _closest(lines: list[list[str]], new: list[str]) -> tuple[list[str], int, int]:
+def _closest(lines: list[list[str]], matcher: _Matcher) -> tuple[list[str], int, int]:
     """The run of lines that is most like the replacement."""
-    words = _words(new)
     best, found = 0.0, (0, len(lines))
     for start in range(len(lines)):
         window: list[str] = []
         for end in range(start, len(lines)):
             window += _words(lines[end])
-            matcher = SequenceMatcher(None, window, words, autojunk=False)
+            matcher.spend(len(window))
+            matcher.set_seq1(window)
             if matcher.real_quick_ratio() > best and matcher.quick_ratio() > best:
                 ratio = matcher.ratio()
                 if ratio > best:
                     best, found = ratio, (start, end + 1)
-            if len(window) > 2 * len(words):
+            if len(window) > 2 * matcher.size:
                 break
     return [token for line in lines[found[0] : found[1]] for token in line], *found
 
@@ -227,7 +401,12 @@ def _closest(lines: list[list[str]], new: list[str]) -> tuple[list[str], int, in
 def _tokens(code: str) -> list[str]:
     """Each token keeps the space after it, so that spacing is never a difference."""
     tokens: list[str] = []
-    for token in TOKEN.findall(code.strip() + ("\n" if code.endswith("\n") else "")):
+    code = code.strip() + ("\n" if code.endswith("\n") else "")
+    pieces = [
+        token for piece in re.split(f"({TEXT})", code)
+        for token in ([piece] if re.fullmatch(MARK, piece) else TOKEN.findall(piece))
+    ]
+    for token in pieces:
         if token.isspace() and tokens:
             tokens[-1] += token
         elif not token.isspace():
