@@ -43,7 +43,7 @@ def _report(totals: dict, findings: int) -> dict:
     left_out = f" Only the first {shown} of {findings} are shown." if findings > shown else ""
     return {
         "title": "mutov",
-        "details": f"Changes that the tests did not notice, on lines that they run.{left_out}",
+        "details": f"Changes to the code that the tests did not notice.{left_out}",
         "report_type": "TEST",
         "reporter": "mutov",
         "data": [

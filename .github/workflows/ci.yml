@@ -25,7 +25,7 @@ jobs:
         run: |
           for version in 3.11 3.12 3.13 3.14; do
             echo "::group::Python $version"
-            uv run --isolated --python "$version" pytest -q
+            uv run --isolated --with pytest-xdist==3.9.0 --python "$version" pytest -q -n auto
             echo "::endgroup::"
           done
       - name: The HTML report in a browser

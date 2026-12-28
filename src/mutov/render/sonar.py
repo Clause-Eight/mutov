@@ -8,7 +8,7 @@ import json
 from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.paths import Matches
-from mutov.render.plain import plain
+from mutov.render.plain import sentence
 
 RULE = {
     "id": "surviving-mutant",
@@ -34,7 +34,7 @@ def _issue(finding: Finding) -> dict[str, object]:
     return {
         "ruleId": RULE["id"],
         "primaryLocation": {
-            "message": plain(finding.sentence),
+            "message": sentence(finding),
             "filePath": finding.path,
             "textRange": {"startLine": finding.line},
         },

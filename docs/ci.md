@@ -50,7 +50,7 @@ jobs:
           path: mutov-report
 ```
 
-You get one comment that is kept up to date, a job summary, and annotations on the first 10 weak lines (GitHub shows no more per step). `fetch-depth: 0` lets mutov find where the branch started.
+You get one comment that is kept up to date, a job summary, and annotations on the first 10 lines with a missed change (GitHub shows no more per step). `fetch-depth: 0` lets mutov find where the branch started.
 
 The artifact holds your source code. In a public repository anyone can download it. In a private one, everyone with read access can.
 
@@ -59,7 +59,7 @@ The inputs have the same names as the [options](configuration.md#all-options). F
 | Input | Default | What it does |
 |---|---|---|
 | `diff-base: auto` | | Uses the base of the pull request, and all lines outside pull requests |
-| `annotations` | `true` | Marks weak lines in the diff |
+| `annotations` | `true` | Marks lines with a missed change in the diff |
 | `comment` | `true` | Writes the pull request comment |
 | `name` | | Set a different one for each use, if a pull request needs several comments |
 | `token` | the job's token | Writes the comment |

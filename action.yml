@@ -47,7 +47,7 @@ inputs:
     description: Leave source code out of the reports.
     default: "false"
   annotations:
-    description: Show the first 10 weak lines on the changed files.
+    description: Show the first 10 lines with a missed change on the changed files.
     default: "true"
   comment:
     description: Write one pull request comment and keep it up to date.

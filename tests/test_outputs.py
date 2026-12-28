@@ -317,3 +317,47 @@ def test_changes_that_reach_into_changed_lines_are_counted():
     result, matches, found = build({"a.js": {1: 1}}, SURVIVOR, base="main", changed={"a.js": {1}})
     result = replace(result, missed_on_unchanged=2)
     assert "2 missed changes not shown" in markdown.render(result, matches, found)
+
+
+# Line 1 has coverage data and is weak. Line 2 is not in the coverage report.
+BOTH = ({"a.js": {1: 1}}, stryker({"a.js": [(1, "Survived"), (2, "Survived"), (2, "Survived")]}))
+ONLY_UNMEASURED = ({"a.js": {9: 0}}, stryker({"a.js": [(2, "Survived")]}))
+MARK = "no coverage data for this line"
+
+
+def unescaped(module, page):
+    return re.sub(r"&#(\d+);", lambda code: chr(int(code[1])), page) if module is markdown else page
+
+
+@pytest.mark.parametrize("module", ALL)
+def test_lines_without_coverage_data_are_listed_and_marked(module):
+    for inputs in (BOTH, ONLY_UNMEASURED):
+        assert MARK in unescaped(module, module.render(*build(*inputs)))
+
+
+@pytest.mark.parametrize("module", ALL)
+def test_only_measured_lines_are_called_weak(module):
+    page = module.render(*build(*ONLY_UNMEASURED))
+    called_weak = page.replace("**0 weak**", "").replace("not as weak lines", "")
+    assert "weak" not in called_weak.lower() and "lines that they run" not in page
+
+
+@pytest.mark.parametrize("module", ALL)
+def test_the_mark_survives_a_long_description(module):
+    document = json.loads(ONLY_UNMEASURED[1])
+    document["files"]["a.js"]["mutants"][0]["description"] = "long " * 90
+    page = module.render(*build(ONLY_UNMEASURED[0], json.dumps(document)))
+    assert "…" in unescaped(module, page) or "\\u2026" in page
+    assert MARK in unescaped(module, page)
+
+
+def test_github_does_not_call_the_rest_weak():
+    lines = [(n, "Survived") for n in range(1, 13)]
+    rows = github.render(*build({"a.js": {1: 1}}, stryker({"a.js": lines}))).splitlines()
+    assert len(rows) == 11 and "2 more lines have no annotation" in rows[-1]
+    assert "line=1," in rows[0] and MARK not in rows[0] and all(MARK in row for row in rows[1:10])
+
+
+def test_github_mentions_weak_lines_without_a_finding():
+    page = github.render(*build({"a.js": {1: 1}}, stryker({"a.js": [(1, "NoCoverage")]})))
+    assert page.startswith("::notice") and "did not test its changes on 1 covered line" in page

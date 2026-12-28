@@ -314,3 +314,19 @@ def test_action_unexpected_error_is_not_a_failed_threshold(action, tmp_path):
     (tmp_path / "event.json").write_text("not json")
     done = action()
     assert done.returncode == 2 and "::error" in done.stdout
+
+
+def test_action_shows_lines_without_coverage_data_everywhere(action, server, tmp_path):
+    (tmp_path / "c.lcov").write_text(lcov({"a.js": {9: 0}}))
+    (tmp_path / "m.json").write_text(stryker({"a.js": [(2, "Survived")]}))
+    done = action(COVERAGE="c.lcov", MUTATION="m.json", MAX_WEAK_LINES="0")
+    comment = server.requests[-1][2]["body"]
+    assert "::warning file=a.js,line=2," in done.stdout and done.outputs["weak-lines"] == "0"
+    for text in (done.stdout, done.summary, comment):
+        assert "no coverage data for this line" in re.sub(r"&#(\d+);", lambda c: chr(int(c[1])), text)
+        assert "No weak lines" not in text and "tests noticed" not in text
+
+
+def test_bitbucket_does_not_say_that_tests_run_every_line(bitbucket, server):
+    bitbucket(1, TOTALS)
+    assert "that they run" not in server.requests[1][2]["details"]

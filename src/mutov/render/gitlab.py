@@ -8,7 +8,7 @@ import json
 from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.paths import Matches
-from mutov.render.plain import plain
+from mutov.render.plain import sentence
 
 
 def render(result: Result, matches: Matches, found: list[Finding]) -> str:
@@ -17,7 +17,7 @@ def render(result: Result, matches: Matches, found: list[Finding]) -> str:
 
 def _violation(finding: Finding) -> dict[str, object]:
     return {
-        "description": plain(finding.sentence),
+        "description": sentence(finding),
         "check_name": "mutov",
         "fingerprint": finding.id,
         "severity": "minor",

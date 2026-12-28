@@ -1,4 +1,4 @@
-"""GitHub Actions annotations: one warning per weak line.
+"""GitHub Actions annotations: one warning per line with a missed change.
 
 https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands
 """
@@ -6,7 +6,7 @@ https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-comm
 from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.paths import Matches
-from mutov.render.plain import by_line, plain
+from mutov.render.plain import by_line, sentence
 from mutov.render.verdict import has_judged_lines, verdict
 from mutov.safe import safe_line
 
@@ -16,7 +16,7 @@ SENTENCES = 5
 
 
 def render(result: Result, matches: Matches, found: list[Finding]) -> str:
-    if not found and not has_judged_lines(result):
+    if not found and (result.totals.weak or not has_judged_lines(result)):
         return f"::notice title=mutov::{_data(verdict(result))}\n"
     lines = by_line(found)
     rows = [_warning(path, line, on_line) for path, line, on_line in lines[:MOST]]
@@ -29,7 +29,7 @@ def render(result: Result, matches: Matches, found: list[Finding]) -> str:
 
 
 def _warning(path: str, line: int, on_line: list[Finding]) -> str:
-    sentences = [plain(finding.sentence) for finding in on_line[:SENTENCES]]
+    sentences = [sentence(finding) for finding in on_line[:SENTENCES]]
     if len(on_line) > SENTENCES:
         sentences.append(f"{len(on_line) - SENTENCES} more changes are not noticed either.")
     # The path must stay as it is, or GitHub finds no file: it is escaped, not shortened.

@@ -5,7 +5,7 @@ The action reads the reports that those commands make. It does not run tests or 
 
 You get:
 
-- a warning on each of the first 10 weak lines, on the "Files changed" page
+- a warning on each of the first 10 lines with a missed change, on the "Files changed" page
 - the results in the job summary
 - one pull request comment, which later runs replace
 - a folder with the HTML, JSON, Markdown and SARIF reports, and a task list

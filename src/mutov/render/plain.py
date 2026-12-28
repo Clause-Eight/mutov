@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-from mutov.findings import Finding
+from mutov.findings import NO_DATA, Finding
 from mutov.safe import safe_line
 
 LONGEST = 300
@@ -13,6 +13,13 @@ def plain(text: str, longest: int = LONGEST) -> str:
     text = " ".join(text.split())
     text = text if len(text) <= longest else text[: longest - 1].rstrip() + "…"
     return safe_line(text)
+
+
+def sentence(finding: Finding) -> str:
+    """Shortened if needed, but never without the mark: the line would read as a weak one."""
+    if finding.has_coverage_data:
+        return plain(finding.sentence)
+    return plain(finding.sentence.removesuffix(NO_DATA), LONGEST - len(NO_DATA)) + NO_DATA
 
 
 def by_line(found: Iterable[Finding]) -> list[tuple[str, int, list[Finding]]]:

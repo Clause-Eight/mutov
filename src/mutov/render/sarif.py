@@ -12,7 +12,7 @@ from urllib.parse import quote
 from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.paths import Matches
-from mutov.render.plain import plain
+from mutov.render.plain import plain, sentence
 from mutov.render.verdict import verdict
 
 SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
@@ -55,7 +55,7 @@ def _result(finding: Finding) -> dict[str, Any]:
         "ruleId": RULE,
         "ruleIndex": 0,
         "level": "warning",
-        "message": {"text": _message(finding.sentence)},
+        "message": {"text": _message(sentence(finding))},
         "locations": [{"physicalLocation": {
             "artifactLocation": _location(finding.path),
             # Only the first line: GitHub shows an alert in a pull request only when all of its

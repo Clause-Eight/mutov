@@ -6,7 +6,7 @@ from mutov.findings import Finding
 from mutov.merge import Result
 from mutov.model import Mutant, Status
 from mutov.paths import Matches
-from mutov.render.plain import by_line, plain
+from mutov.render.plain import by_line, plain, sentence
 from mutov.render.verdict import verdict
 
 MOST = 50
@@ -71,7 +71,7 @@ def render(result: Result, matches: Matches, found: list[Finding]) -> str:
 def _task(number: int, path: str, line: int, on_line: list[Finding], mutants: list[Mutant]) -> str:
     data = [f"file: {plain(path)}", f"line: {line}"]
     data += [
-        f"not noticed: {plain(finding.sentence)} [{plain(finding.mutator)}]"
+        f"not noticed: {sentence(finding)} [{plain(finding.mutator)}]"
         for finding in on_line[:CHANGES]
     ]
     if len(on_line) > CHANGES:

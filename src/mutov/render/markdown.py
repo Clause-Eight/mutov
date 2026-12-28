@@ -7,7 +7,7 @@ from mutov.findings import Finding
 from mutov.merge import MergedFile, Result
 from mutov.paths import Matches
 from mutov.render import percent
-from mutov.render.plain import by_line, plain
+from mutov.render.plain import by_line, plain, sentence
 from mutov.render.verdict import left_out, verdict
 
 LINES = 10
@@ -70,7 +70,7 @@ def _changes(found: Sequence[Finding]) -> list[str]:
     rows = ["", "### What the tests did not notice", ""]
     for path, line, on_line in lines[:LINES]:
         more = f" (and {len(on_line) - 1} more on this line)" if len(on_line) > 1 else ""
-        rows.append(f"- **{_escape(path)}:{line}** {_escape(on_line[0].sentence)}{more}")
+        rows.append(f"- **{_escape(path)}:{line}** {_escape(sentence(on_line[0]))}{more}")
     if len(lines) > LINES:
         rows.append(f"- and {len(lines) - LINES} more lines")
     order = "Most missed changes on one line first, then path and line."
