@@ -154,7 +154,9 @@ pipelines:
             - reports/mutation/mutation.json
       - step:
           name: mutov
-          image: ghcr.io/clause-eight/mutov:1
+          image:
+            name: ghcr.io/clause-eight/mutov:1
+            run-as-user: 0 # the cloned files belong to root
           script:
             - git fetch origin "+refs/heads/$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"
             - code=0

@@ -49,6 +49,8 @@ Mutate only one file or folder while you work:
 npx stryker run --mutate "src/booking.js"
 ```
 
+With `--mutate`, Stryker writes no report if none of the files has anything to mutate, and mutov then ends with exit 2. In CI, start both only when source files changed. Do not skip mutov because the report is missing: that would also hide a run that crashed.
+
 `npx stryker run --incremental` reuses earlier results for code that did not change. See [Stryker's guide](https://stryker-mutator.io/docs/stryker-js/incremental/).
 
 A complete sample is in [examples/javascript](../examples/javascript).
