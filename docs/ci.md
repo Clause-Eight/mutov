@@ -14,7 +14,9 @@ A red build on day one makes people turn a tool off. We suggest three steps:
 
 A pull request that changes no code, for example only documentation or `ci.yml`, passes every threshold, because mutov looks only at code. [The details](configuration.md#when-no-code-changed).
 
-For code, prefer `max-weak-lines` in pull requests. Percentages jump in small changes: one missed mutant of two is already 50%. And if the changed lines have no mutants, the mutation score is `n/a`, which fails a threshold on it.
+For code, prefer `max-weak-lines` in pull requests. Percentages jump in small changes: one missed mutant of two is already 50%. And if the changed lines have no mutants, the mutation score is `n/a`, which fails a threshold on it. Percentages are about all changed lines, so good results of one file can hide weak ones in another. Use `--max-weak-lines 0` if no survivor may pass.
+
+Give mutov the reports of all packages that the branch changed. A new package can have a path that an older one has too, such as `src/index.js`. If both changed and only one has a report, mutov stops with exit code 2.
 
 An equivalent mutant can block a pull request, because no test can notice it. Agree what to do then: an [`ignore` pattern](configuration.md#ignoring-noise), or the mutation tool's own comment to skip a line.
 

@@ -33,6 +33,21 @@ CODE = frozenset(
 )
 
 
+TEST_FOLDER = re.compile(r"(tests?|__tests__|__mocks__|specs?|fixtures|.+\.tests?)", re.I)
+TEST_NAME = re.compile(r"(.*[._-](test|tests|spec)|test_.*|conftest|.*[a-z0-9](Test|Tests|Spec))\.\w+")
+EXAMPLE_FOLDER = re.compile(r"(examples?|samples?|demos?|docs?)", re.I)
+
+
+def is_test(path: str) -> bool:
+    """By its name. No report has test files, so only a warning may depend on this."""
+    *folders, name = path.split("/")
+    return any(map(TEST_FOLDER.fullmatch, folders)) or TEST_NAME.fullmatch(name) is not None
+
+
+def is_example(path: str) -> bool:
+    return is_test(path) or any(map(EXAMPLE_FOLDER.fullmatch, path.split("/")[:-1]))
+
+
 def kind_of(path: str) -> str | None:
     """What a file is, if it is known not to be code."""
     file = PurePosixPath(path)

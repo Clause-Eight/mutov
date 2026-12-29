@@ -229,9 +229,26 @@ def test_security_policy_fits_the_page():
 
 def test_the_mark_is_the_one_in_assets():
     word, icon = ((ASSETS / name).read_text() for name in ("mutov.svg", "mutov-icon.svg"))
-    assert all(f'd="{path}"' in word for path in (brand.M, brand.UTOV))
+    assert f'd="{brand.M}{brand.UTOV}"' in word
+    for part in (r'viewBox="[^"]*"', r'transform="[^"]*"'):
+        assert re.search(part, brand.WORDMARK)[0] in word
     for shape in re.findall(r"<(?:rect|path)[^>]*>", brand.ICON):
         assert shape in icon
+
+
+def test_the_logo_has_the_colours_of_the_files_in_assets():
+    light, dark = _colours()["brand"]
+    for name, colour in (("mutov", light), ("mutov-dark", dark), ("mutov-clause-eight", light),
+                         ("mutov-clause-eight-dark", dark)):
+        assert set(re.findall(r'fill="([^"]*)"', (ASSETS / f"{name}.svg").read_text().lower())) == {colour}
+
+
+@pytest.mark.parametrize("file", sorted(ASSETS.glob("*.svg")), ids=lambda file: file.name)
+def test_the_images_hold_only_shapes(file):
+    text = file.read_text()
+    assert set(re.findall(r"<([^\s/>]+)", text)) <= {"svg", "path", "rect"}
+    names = set(re.findall(r'\s([\w:-]+)="', text))
+    assert names <= {"xmlns", "viewBox", "width", "height", "role", "aria-label", "fill", "transform", "d", "rx"}
 
 
 def _colours():

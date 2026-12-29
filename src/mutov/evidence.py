@@ -33,13 +33,6 @@ def made_from(reported: str) -> Fits:
     return lambda source: same_text(reported, source)
 
 
-def is_in_package(source: str, package: str) -> bool:
-    """Whether a file of a JVM language says that it is in this package. Only Java wants a folder of
-    the same name."""
-    found = re.search(r"^[ \t]*package[ \t]+([\w.`]+)", normal(source), re.M)
-    return (found[1].replace("`", "") if found else "") == package
-
-
 def can_have_lines(path: str, numbers: Iterable[int], source: str) -> bool:
     """Whether a tool can have measured these lines."""
     kind = PurePosixPath(path).suffix.lower()

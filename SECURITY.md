@@ -33,7 +33,7 @@ What mutov does about commands from the repository and its submodules:
 
 What is not covered:
 
-- **Your own content filters still run**, those in your global or system git settings. Without the one of Git LFS, all its files would look changed in a new clone. We know of no other command that Git LFS takes from a repository here. But another filter of yours could read the settings of the repository and run something. If you use such a filter, do not run mutov on a folder that you do not trust.
+- **Your own content filters still run**, those in your global or system git settings. Without the one of Git LFS, all its files would look changed in a new clone. We know of no other command that Git LFS takes from a repository here. The setting `lfs.storage` of a repository can make Git LFS write copies of changed files to another folder, under names that are their checksums. But another filter of yours could read the settings of the repository and run something. If you use such a filter, do not run mutov on a folder that you do not trust.
 - **Windows is not tested.** The search for git is written for it, but we have only tested it on macOS and Linux.
 - The mutation tool and the tests run code of the project themselves. mutov cannot protect you from that.
 

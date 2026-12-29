@@ -153,7 +153,7 @@ def test_a_file_in_the_folder_of_the_reports_hides_nothing(project, ending, fold
     project.write(dict.fromkeys(added, text))
     for some in ([*limits], *LIMITS):
         code, _, errors = project.run(*some)
-        assert code == 2 and "that the branch adds" in errors
+        assert code == 2 and "The files that the branch changed" in errors
     # Without a limit it is a warning.
     code, _, errors = project.run()
     assert code == 0 and "warning" in errors and repr(changed) in errors
@@ -205,7 +205,7 @@ def test_an_added_file_does_not_settle_what_was_unclear(project):
     assert code == 2 and repr(changed) in errors
 
 
-@pytest.mark.parametrize("package, code", [("package p", 2), ("package p.q", 1), ("package `p`", 2)])
+@pytest.mark.parametrize("package, code", [("package p", 2), ("package p.q", 2), ("package q", 1), ("/* c */ package p", 2), ("package `p`", 2)])
 def test_an_added_file_does_not_take_a_path_that_fitted_nothing(project, package, code):
     """Kotlin allows a file of the package p outside of a folder p."""
     lines, mutants = results(["p/Foo.kt", "p/Bar.kt"], "p/Foo.kt")
@@ -216,7 +216,7 @@ def test_an_added_file_does_not_take_a_path_that_fitted_nothing(project, package
     assert project.run("--max-weak-lines=0")[0] == 2
     project.write({"src/main/kotlin/p/Foo.kt": LONG})
     found, _, errors = project.run("--max-weak-lines=0")
-    assert found == code and (repr(changed) in errors) == (code == 2)
+    assert found == code and ("The files that the branch changed" in errors) == (code == 2)
 
 
 @pytest.mark.parametrize("others", ["a", "ab"])

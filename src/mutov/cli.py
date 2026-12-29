@@ -20,7 +20,7 @@ from mutov.diff import (
 from mutov.evidence import can_have_lines, normal
 from mutov.findings import findings
 from mutov.inputs import NO_MUTANTS, Reader
-from mutov.kinds import CODE, kind_of, said
+from mutov.kinds import CODE, is_test, kind_of, said
 from mutov.merge import Result, merge, names
 from mutov.model import FileCoverage, FileMutation, FileStatus, InputError, Mutant, Status
 from mutov.paths import Matches, is_too_long, on_disk, read_inside
@@ -105,13 +105,13 @@ def _run(chosen: options.Options) -> int:
         reader.refuse_unclear(touched)
         if touched is not None:
             reader.refuse_lost(touched - deleted, known)
-            reader.refuse_taken(touched - deleted, known)
+            reader.refuse_taken(touched - deleted)
     elif touched is not None:
-        warnings += reader.taken(touched - deleted, known)
+        warnings += reader.taken(touched - deleted)
     if lines is not None:
         changed = lines
         in_git = names_in_git(root, known)
-        warnings += _check_places(root, known - deleted, in_git)
+        warnings += _check_places(root, known - deleted - reader.explained_by(deleted), in_git)
         changed |= {
             path: changed[name] for path, name in in_git.items() if path != name and name in changed
         }
@@ -126,8 +126,16 @@ def _run(chosen: options.Options) -> int:
     )
     if chosen.ignore:
         warnings += _not_ignorable(result, sources)
+    warnings += _without_hits(reader)
+    if changed is not None:
+        warnings += _warn_about_unreported(changed, names(matches))
+        warnings += _warn_about_untried(result, {
+            path: mutation[mutated].mutants for path, (_, mutated) in names(matches).items() if mutated
+        })
     limits = chosen.limits
     failed = _empty_reports(reader, mutation) if limits.any else []
+    if limits.any and _has_no_hits(reader):
+        failed += _without_hits(reader)
     if limits.any:
         problems, notes = _without_result(reader.without_result, mutation, base is not None)
         failed += problems
@@ -143,7 +151,6 @@ def _run(chosen: options.Options) -> int:
     })
     if changed is not None and not gate.has_measured_lines(result):
         base = base or ""
-        warnings += _warn_about_unreported(changed, names(matches))
         # Someone who mutates only changed files gets an empty report from a branch without code.
         is_empty = not any(file.mutants for file in mutation.values())
         unknown = known - in_git.keys()
@@ -152,7 +159,7 @@ def _run(chosen: options.Options) -> int:
             code += [f"{path!r} (a submodule)" for path in sorted(changed_submodules(root, base))]
         passes = (
             not failed or is_empty and not code and failed == _empty_reports(reader, mutation)
-        ) and not reader.empty_coverage and not (unknown and hidden_changes(root, base, unknown))
+        ) and not reader.empty_coverage and not _has_no_hits(reader) and not (unknown and hidden_changes(root, base, unknown))
         if is_empty and code and failed:
             failed.append(
                 f"The mutation report can only be empty if no code changed, "
@@ -279,6 +286,7 @@ def _warn_about_unreported(changed: Mapping[str, set[int]], reported: Collection
     lost = sorted(
         path for path, lines in changed.items()
         if lines and path not in reported and PurePosixPath(path).suffix.lower() in kinds
+        and not is_test(path)
     )
     if not lost:
         return []
@@ -288,6 +296,35 @@ def _warn_about_unreported(changed: Mapping[str, set[int]], reported: Collection
             "changed files look like source code but are in neither report",
         )
         + f": {_some(lost)}. The reports may be incomplete."
+    ]
+
+
+def _warn_about_untried(result: Result, mutants: Mapping[str, Sequence[Mutant]]) -> list[str]:
+    """Nothing is weak where nothing was tried. No failure, as teams leave out files on purpose, and
+    some files have nothing to change. mutants: all of each file that the mutation reports have."""
+    untried = [
+        file.path for file in result.files if file.counts.covered_lines
+        and (file.path not in mutants or mutants[file.path])
+        and not any(mutant.status.counts for mutant in mutants.get(file.path, ()))
+    ]
+    if not untried:
+        return []
+    return [
+        count(len(untried), "changed file is", "changed files are")
+        + f" without a mutation result: {_some(untried)}. The tests run the changed lines, but nothing "
+        "shows whether they would notice a mistake. If the code should be mutated, check the "
+        "settings and the log of the mutation tool."
+    ]
+
+
+def _has_no_hits(reader: Reader) -> bool:
+    return bool(reader.unhit_coverage) and not reader.has_hits
+
+
+def _without_hits(reader: Reader) -> list[str]:
+    return [
+        f"The coverage report {str(path)!r} has no line that a test ran. Did the tests run?"
+        for path in reader.unhit_coverage
     ]
 
 

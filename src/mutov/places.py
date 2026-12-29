@@ -51,3 +51,11 @@ def _first(root: Path, row: tuple[str, ...]) -> Path | None:
         if matching := sorted(root.glob(place)):
             return matching[-1]
     return None
+
+
+def is_default(root: Path, report: Path) -> bool:
+    """Whether the report lies where a tool puts it that runs in the root."""
+    return any(
+        report.resolve() == found.resolve()
+        for row in (*COVERAGE, *MUTATION) for place in row for found in root.glob(place)
+    )

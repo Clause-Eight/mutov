@@ -72,7 +72,7 @@ The same problem with a threshold set, so mutov stops with exit code 2. It often
 
 If the message lists only one file, the path fits no file where the report starts, but it fits that one. If it is the right file, use the `--path-map` in the message. If not, the file is gone, so run both tools again.
 
-If the message starts with "A file that the branch adds", the path would mean that new file now, but without it the path means another file, which the branch changed too. Copy the `--path-map` if it names the right file. If the new file belongs to a new package, give mutov the reports of the older package as well, or run it once per package.
+If the message starts with "The files that the branch changed make a path in the reports unclear", the path could mean one of several files, and the branch adds or changes more than one of them. Copy the `--path-map` if it names the right file. If both files belong to the project, give mutov the reports of all packages that the branch changed, also those of older packages, or run it once per package.
 
 **`This repository sets ..., a command that Git LFS would run`**
 
@@ -99,6 +99,14 @@ No warning does not mean that the reports are new. With PIT and coverage reports
 **`... modified after the reports were written`**
 
 You edited the named files after the run, and the reports hold no source code to compare. Run your tests and the mutation tool again. This is only a warning, because it comes from the time of the files. A rebase, or switching to another branch and back, can cause it too. Then the results still fit.
+
+**`... without a mutation result`**
+
+Tests run the changed lines, but the mutation report has no result for the file. The limit for weak lines cannot fail there, so a green run says little about it. Often the file is left out in the settings of the mutation tool, or the tool ran before the file was there. If it has no code to change, or you left it out on purpose, you can ignore this.
+
+**`The coverage report ... has no line that a test ran`**
+
+The tests probably did not run, for example because a filter matched none. If no coverage report has such a line, this fails with a threshold set.
 
 **`The settings in ... were not used`**
 
@@ -170,7 +178,7 @@ A threshold is set, but the mutants ended with an error, for example because the
 
 A threshold is set, and the report is empty. Usually the tests failed, or the tool does not know your source folder. Look at the log of that step.
 
-If you mutate only changed files, the report is also empty when none of them has code. That passes only if the branch changed [no code](configuration.md#when-no-code-changed). For other files, such as a `Makefile` or a shell script, leave out mutov in that CI run.
+If you mutate only changed files, the report is also empty when none of them has code. That passes only if the branch changed [no code](configuration.md#when-no-code-changed). For other files, such as a test, a stylesheet or a `Makefile`, leave out mutov in that CI run, or run the mutation tool on the whole project.
 
 **`... changed files look like source code but are in neither report`**
 

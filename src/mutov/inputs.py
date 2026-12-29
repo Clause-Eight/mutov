@@ -4,12 +4,16 @@ import posixpath
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from itertools import zip_longest
 from pathlib import Path
 from typing import TypeVar
 
-from mutov.evidence import is_in_package
+from mutov import places as default_places
+from mutov.doubt import Doubts, Reading
+from mutov.evidence import same_text
 from mutov.formats import COVERAGE, MUTATION, MUTMUT, choose
+from mutov.kinds import is_example
 from mutov.locate import MOST_FILES, Meanings, Origin, Places
 from mutov.model import (
     CoverageReport, FileCoverage, FileMutation, InputError, Mutant, MutationReport, Status,
@@ -55,12 +59,13 @@ class Reader:
         """The same for paths where the root is likely, but not certain."""
         self._lost: set[str] = set()
         """Paths in the results that nothing below the root explains."""
-        self._taken: list[tuple[str, str, str, list[str], bool]] = []
+        self._taken: list[tuple[str, str, str, list[str]]] = []
         """Paths that mean a file that the change adds, and could mean others without it: the kind of
-        the report, the path, the added file, the others, and whether it is a path of a package."""
+        the report, the path, the added file, and the others."""
+        self._readings: list[Reading] = []
         self._claimed: dict[str, set[str]] = {}
         """For each kind of report, the other files that its reports are surely about."""
-        self._added = frozenset(added)
+        self._added, self._deleted = frozenset(added), deleted
         self._counts: dict[str, int] = {}
         self._sure: set[str] = set()
         """Paths in the results whose start is known, so another path is another file."""
@@ -69,6 +74,10 @@ class Reader:
         self._unproven: list[str] = []
         self.empty_coverage: list[Path] = []
         """Reports without any measured line."""
+        self.has_hits = False
+        """Whether a test ran any line of any report."""
+        self.unhit_coverage: list[Path] = []
+        """Reports with measured lines of which no test ran any."""
         self.empty_mutation: list[Path] = []
         """Reports without any mutant."""
         self.without_result: dict[Path, Counter[Status]] = {}
@@ -83,6 +92,10 @@ class Reader:
             report = self._read(path, lambda: _coverage_report(path, chosen))
             if not any(file.lines for file in report.files.values()):
                 self.empty_coverage.append(path)
+            elif not any(hits for file in report.files.values() for hits in file.lines.values()):
+                self.unhit_coverage.append(path)
+            else:
+                self.has_hits = True
             files: dict[str, FileCoverage] = {}
             origin = Origin(self._locate.homes(path), self._locate.is_from_root(path), report.modules)
             places = self._places(path, self._in_folders(report, origin), origin, "coverage")
@@ -99,8 +112,10 @@ class Reader:
         differing: list[str] = []
         for path in paths:
             homes = self._locate.homes(path)
-            is_from_root = self._locate.is_from_root(path)
             report = self._read(path, lambda: _mutation_report(path, chosen, self.root, homes))
+            is_from_root = self._locate.is_from_root(path) or (
+                default_places.is_default(self.root, path) and self._has_code_of_root(report)
+            )
             if not any(file.mutants for file in report.files.values()):
                 self.empty_mutation.append(path)
             statuses = Counter(m.status for file in report.files.values() for m in file.mutants)
@@ -149,6 +164,14 @@ class Reader:
                 "name in several packages. Then run mutov once per package."
             )
         return total
+
+    def _has_code_of_root(self, report: MutationReport) -> bool:
+        """Whether it holds the source code of files, and the files of the root are the same."""
+        return bool(report.files) and all(
+            file.source and (here := read_inside(self.root, self._normalise(name))) is not None
+            and same_text(file.source, here)
+            for name, file in report.files.items()
+        )
 
     def _note_time(self, kind: str, name: str, report: Path) -> None:
         times = self._times[kind]
@@ -212,9 +235,13 @@ class Reader:
         }
         self._warn_about_places(report, places)
         self._taken += [
-            (kind, path, places.found[path], files, path in modules)
+            (kind, path, places.found[path], files)
             for path, files in places.taken.items()
         ]
+        self._readings.append(Reading(
+            kind, origin.homes, dict(places.found), {path: real for path, (real, _) in modules.items()},
+            places.unclear.keys(), places.lost,
+        ))
         self._claimed.setdefault(kind, set()).update(
             exact, (file for path, file in places.found.items() if path not in places.taken)
         )
@@ -253,41 +280,45 @@ class Reader:
                     f"{self._explain(path, files)}"
                 )
 
-    def taken(self, changed: Collection[str], known: Collection[str]) -> list[str]:
-        """What is open if an added file took the path of one that changed too. Then its results
-        would leave the gate. It is not open if another report has the older file.
-        known: the files in the reports."""
-        problems = []
-        for kind, path, new, files, is_packaged in self._taken:
-            others = [file for file in files if file in changed]
-            if not files and is_packaged:
-                others = [
-                    file for file in sorted(set(changed) - set(known) - self._added)
-                    if posixpath.basename(file) == posixpath.basename(path)
-                    and is_in_package(read_inside(self.root, file) or "", _package(path))
-                ]
-            if any(file not in self._claimed[kind] for file in others):
-                problems.append(self._explain(path, sorted({new, *files, *others})))
-        return problems
+    def taken(self, changed: Collection[str]) -> list[str]:
+        """What is open because a path that means one changed file could mean another one too. Then
+        the results of that one would leave the gate. It is not open if a report has the other."""
+        doubts = Doubts(changed, self._added, self._existed, partial(read_inside, self.root))
+        open_paths = doubts.others(self._readings)
+        for reading in self._readings:
+            for path in open_paths.keys() & reading.found.keys():
+                open_paths[path].add(reading.found[path])
+        for kind, path, new, files in self._taken:
+            if any(file in changed and file not in self._claimed[kind] for file in files):
+                open_paths.setdefault(path, set()).update([new, *files])
+        return [self._explain(path, sorted(files)) for path, files in sorted(open_paths.items())]
+
+    def _existed(self, path: str) -> bool:
+        return path in self._deleted or self._locate.exists(path)
 
     def raising(self) -> dict[str, str]:
         """The same for older files that did not change: their good results would count for the added
         file. Each added file with what is open."""
         return {
             new: self._explain(path, sorted({new, *files}))
-            for kind, path, new, files, _ in self._taken if set(files) - self._claimed[kind]
+            for kind, path, new, files in self._taken if set(files) - self._claimed[kind]
         }
 
-    def refuse_taken(self, changed: Collection[str], known: Collection[str]) -> None:
-        if problems := self.taken(changed, known):
+    def refuse_taken(self, changed: Collection[str]) -> None:
+        if problems := self.taken(changed):
             raise InputError(
-                f"A file that the branch adds makes a path in the reports unclear. {problems[0]}"
+                f"The files that the branch changed make a path in the reports unclear. {problems[0]}"
             )
 
     def lost_among(self, files: Collection[str]) -> list[str]:
         """Those of the files that a path without a known place could mean."""
         lost = {posixpath.basename(path) for path in self._lost}
         return sorted(file for file in files if posixpath.basename(file) in lost)
+
+    def explained_by(self, files: Collection[str]) -> set[str]:
+        """The paths without a known place that could mean one of the files."""
+        names = {posixpath.basename(file) for file in files}
+        return {path for path in self._lost if posixpath.basename(path) in names}
 
     def refuse_lost(self, changed: Collection[str], known: Collection[str]) -> None:
         """The same for changed files that no report seems to have, but that a path without a
@@ -367,8 +398,8 @@ class Reader:
 
     def _advice(self, path: str, places: Sequence[str]) -> str:
         """What to do about an unclear path."""
-        # Nobody should be told to choose the copy that hides a change.
-        places = sorted(places, key=lambda place: (place in self._added, place))
+        # Nobody should be told to choose the copy that hides a change, or an example.
+        places = sorted(places, key=lambda place: (place in self._added, place != path, is_example(place), place))
         if path in self._in_several_sources:
             return "write one report per source folder, instead of one for all of them"
         apart = self._locate.separately(place[: -common_end(path, place) or None] for place in places)
@@ -377,8 +408,11 @@ class Reader:
         return f"{_map_advice(path, places)}. For reports of several packages, {apart}"
 
     def _warn_about_lost(self, files: set[str]) -> None:
+        # The change deleted or renamed these, so the root can be right.
+        gone = self.explained_by(self._deleted)
         missing = sorted(
-            file for file in files if not self._locate.exists(file) and file not in self.unclear
+            file for file in files - gone
+            if not self._locate.exists(file) and file not in self.unclear
         )
         if missing and len(missing) == len(files):
             self.warnings.append(
@@ -406,10 +440,6 @@ class Reader:
                 f"There are more than {MOST_FILES} files below --root, so mutov did not search "
                 "them for the files in the reports. Use a smaller --root, or --path-map FROM=TO."
             )
-
-
-def _package(path: str) -> str:
-    return posixpath.dirname(path).replace("/", ".")
 
 
 def _map_advice(path: str, places: Sequence[str]) -> str:

@@ -42,7 +42,7 @@ CSS = """
 --line:light-dark(#dee2e6,#495057);--link:light-dark(#0a58ca,#8bb9fe);--grey:light-dark(#e9ecef,#343a40);
 --high:light-dark(#dff0d8,#2d4431);--medium:light-dark(#fcf8e3,#3e3408);--low:light-dark(#f2dede,#42221e);--none:light-dark(#dfe8f4,#29384c);
 --high-bar:light-dark(#28a745,#2f9e48);--medium-bar:light-dark(#ffc107,#c19406);--low-bar:light-dark(#dc3545,#d9505c);--none-bar:light-dark(#6f8fbb,#6484b0);
---high-icon:light-dark(#1b7a32,#6fcf86);--medium-icon:light-dark(#8a6500,#f0b90b);--low-icon:light-dark(#b52a37,#f1929a);--none-icon:light-dark(#355a8c,#a3c1ea);--brand:light-dark(#2340b0,#fff)}
+--high-icon:light-dark(#1b7a32,#6fcf86);--medium-icon:light-dark(#8a6500,#f0b90b);--low-icon:light-dark(#b52a37,#f1929a);--none-icon:light-dark(#355a8c,#a3c1ea);--brand:light-dark(#2340b0,#a3b4ff)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;padding:10px 12px 30px;background:var(--bg);color:var(--ink);font:16px/1.5 "Helvetica Neue",Arial,sans-serif}
 a,.plain{color:var(--link);text-underline-offset:3px}:focus-visible{outline:2px solid var(--link);outline-offset:2px}
